@@ -8,8 +8,12 @@ img = bytearray(64 * 1024)
 # trocear el binario lineal de ld65 usando los .org del listado como fronteras
 secs = []   # (direccion_destino, pc_en_el_org)
 for ln in open("rom_listado.txt", encoding="latin-1"):
-    m = re.match(r"^00([0-9A-F]{4})r?\s+\d\s+\.org\s+(\S+)", ln)
+    m = re.match(r"^00([0-9A-F]{4})r?\s+\d\s+\.org\s+(\S+)(.*)$", ln.rstrip())
     if m:
+        # solo .org con un numero o un nombre: con una expresion (".org $FDA3 - 10")
+        # se leeria el primer termino y la seccion iria a otra direccion
+        if m.group(3).split(";")[0].strip():
+            raise SystemExit("ERROR: .org con expresion, usar un numero: " + ln.strip())
         pc = int(m.group(1), 16)
         tgt = m.group(2).replace("$", "0x")
         secs.append((pc, tgt))

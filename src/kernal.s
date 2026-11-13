@@ -1658,6 +1658,12 @@ KISEND: sta KBSOUR2
         php             ; el timing serie no tolera interrupciones; al salir
         sei             ; se restaura la I del llamante (no CLI a ciegas)
         jsr KDATHI      ; liberar NUESTRA DATA (la posee el oyente)
+        ; Antes de soltar CLOCK un oyente presente mantiene DATA bajo (bajo ATN
+        ; lo baja todo dispositivo; tras ATN, el direccionado). DATA ya alto =
+        ; nadie escucha: dispositivo no presente (ST bit7), sin enviar el byte.
+        lda SERPRT
+        and #B_DATIN
+        bne @tmndp
         jsr KCLKHI      ; liberar CLOCK = "emisor listo para enviar" (RTS)
         ; esperar a que el oyente libere DATA (alto) = "listo para datos" (RFD).
         ; timeout 16 bits: el dispositivo puede tardar en responder tras ATN.
@@ -2355,7 +2361,6 @@ KSAVE:  stx KLDPTR          ; fin+1
 @tape:  jmp tape_save       ; KSAVPTR=inicio, KLDPTR=fin+1, nombre via SETNAM
 @ser:   lda #$00
         sta KSTATUS
-        jsr KSAVMSG         ; "SAVING <nombre>" si los mensajes ON
         ; 1) enviar el nombre (canal OPEN, secundaria $F0|SA)
         lda KFA
         jsr KLISTN
@@ -2379,7 +2384,8 @@ KSAVE:  stx KLDPTR          ; fin+1
         lda #$05            ; error 5: DEVICE NOT PRESENT
         sec
         rts
-@datch: ; 2) abrir canal de datos: LISTEN + SECOND ($61)
+@datch: jsr KSAVMSG         ; "SAVING <nombre>" solo si la unidad existe, como el C64
+        ; 2) abrir canal de datos: LISTEN + SECOND ($61)
         lda KFA
         jsr KLISTN
         lda #$61            ; canal 1 (datos de SAVE)
@@ -3909,9 +3915,6 @@ ts_pau: dex
 
 
 
-; (tabla del editor en el hueco del final de esta seccion)
-KSRTAB: .byte "LOAD",$0D,"RUN",$0D,$00
-
 .org $FCE2
 
 ; ------------------------------------------------------------
@@ -3990,6 +3993,12 @@ KRAMTAS:
         lda #$3C
         sta $B2
         rts
+
+; texto que SHIFT+RUN/STOP mete en el bufer de teclado (aqui por espacio).
+; Va al final de la isla, pegado a IOINIT: el hueco libre queda delante.
+.org $FD99
+KSRTAB: .byte "LOAD",$0D,"RUN",$0D,$00
+ .assert * = $FDA3, error, "KSRTAB debe acabar justo antes de IOINIT"
 
 
 .org $FDA3

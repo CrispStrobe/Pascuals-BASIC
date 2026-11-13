@@ -246,3 +246,14 @@ coincidencia en KSYS. La bajada total viene de la zona tras KSRTAB: la
 seccion crece 32 bytes y el hueco relleno de $00 que la seguia (y que
 coincidia con el original) pasa de 55 a 23 bytes de coincidencia. La
 linea anadida a RAMTAS no aparece en el listado de coincidencias.
+
+## Repeticion tras la deteccion de unidad ausente en KISEND (26 oct 2026)
+
+Antes (HEAD fea0dee): propio vs C64 KERNAL Jaccard 0,024; 515 bytes
+(6,7 %) en coincidencias de 8 o mas; maximo 54. VIC-20: 0,012 (240 bytes,
+maximo 26). DOS 1541: 0,005. Despues: las mismas cifras. La comprobacion
+nueva de KISEND y el cambio de sitio del mensaje de SAVE no aparecen en el
+listado de coincidencias; solo se desplazan las posiciones de las que ya
+habia. KSRTAB pasa a la isla de RAMTAS ($FD99). Puesto justo tras el RTS
+de RAMTAS, el hueco libre de $00 que lo seguia alargaba su coincidencia
+de 10 a 24 bytes; puesto al final de la isla, pegado a IOINIT, vuelve a 10.

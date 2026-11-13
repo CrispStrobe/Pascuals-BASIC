@@ -141,6 +141,9 @@ Requirements: `python3`, `cc65`, and `py65` for the tests
 cd tests
 ./run_all.sh      # full suite: 18 tests (slow under py65, about 15 minutes)
 python3 test_humo.py   # or any single test_*.py
+cd ..
+sh tests/run_vice.sh   # end-to-end serial bus test in VICE (needs x64sc,
+                       # c1541 and xvfb-run; uses the free 1541 ROM)
 ```
 
 The tests read `build/`, so run `./build.sh` before testing. Some tests

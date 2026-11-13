@@ -60,7 +60,7 @@ A efectos del repo actual cuenta como GAP.
 |------------|-----------|------|
 | IEC fase 1 (tablas LAT/FAT/SAT, OPEN/CLOSE/CHKIN/CHKOUT locales) | TEST | test_iec_fase1 (12 casos). |
 | Parsers BASIC de OPEN/CLOSE/LOAD/SAVE, PRINT#/INPUT#/GET#/CMD | TEST | test_iec_fase2a, test_iec_fase3parse. |
-| Bus IEC real (envio, recepcion, EOI, DEVICE NOT PRESENT) | VICE + PERDIDO | Verificado contra el 1541 real en VICE true-drive; el arnes VICE y testdisk.d64 no estan en el repo. |
+| Bus IEC real (envio, recepcion, EOI, DEVICE NOT PRESENT) | VICE + TEST VICE | Desde el 26 oct: tests/vice/test_bus_vice.py, con la 1541 libre (CONTINUIDAD sec. 26). |
 | LOAD encadenado (re-RUN SA=0), comodines | VICE + PERDIDO | Igual que el anterior. |
 | Mensajes de error largos (BASIC y E/S) | VICE + TEST parcial | test_iec_fase2a cubre FILE OPEN y TOO MANY FILES. |
 | Cinta: LOAD, matching, mensajes, STOP, VERIFY, fusion de copias, velocidad adaptativa, SAVE, timeout | PERDIDO | Todo verificado con un modelo py65 de Timer B + FLAG y tests (test_leader_corto, test_e2e_basic, test_merge_chars, test_namematch...) que no estan en el repo. Hoy: GAP, unas 1000 lineas sin test automatico. |

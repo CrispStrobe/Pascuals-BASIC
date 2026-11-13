@@ -732,7 +732,7 @@ queda como registro de la version perdida.)
 
 Estado del orden propuesto: (1) arnes de cinta + tests: HECHO (21 oct);
 (2) tier-3: HECHO (21 oct, seccion 14); (3) arnes VICE en el repo, sin la
-ROM del 1541: pendiente.
+ROM del 1541: HECHO (26 oct, seccion 26), con la 1541 libre.
 
 ---
 
@@ -1388,3 +1388,58 @@ Prueba de estres en VICE (4 escrituras de 50 registros con PRINT# y 20
 lecturas de 50 con INPUT#, comprobando cada registro y ST): 1000 de 1000
 correctos y ningun ST anomalo con la 1541 libre y con la original; el
 host original como control da lo mismo.
+
+## 26. Prueba del bus en VICE dentro del repo, y tres fallos que encontro (26 oct 2026)
+
+`tests/vice/test_bus_vice.py` prueba el bus serie de punta a punta en VICE: un
+C64 con las ROMs de `bin/` y la ROM libre de la 1541 (Pascual_DOS-1541,
+copiada en `tests/vice/dos1541_libre.bin` con su SHA-256 en
+`tests/vice/LEEME.md`) en la unidad 8, en modo true drive. Nada propietario.
+Se ejecuta con `sh tests/run_vice.sh`, aparte de `run_all.sh` porque necesita
+VICE (si falta, no se ejecuta). Comprueba:
+
+- canal 15 (estado de arranque 73, error 62);
+- PRINT# de 50 registros e INPUT# de 500 comprobando cada uno y ST;
+- GET# de los 200 bytes 0..199 de un USR, con ST=64 al final;
+- fin de linea de PRINT#: CR con el fichero 2, CR+LF con el 130 (disco
+  leido con c1541);
+- tiempos con el TOD del CIA1: 200 GET# < 7,0 s y 20 GET# a un fichero
+  inexistente < 3,0 s, con ST=66 (las esperas de las secciones 24 y 25);
+- en modo directo: SAVE, VERIFY, LOAD, LOAD"$" + LIST, FILE NOT FOUND y
+  DEVICE NOT PRESENT con la unidad 9 ausente.
+
+Encontro tres fallos, ninguno visto por las baterias anteriores:
+
+1. **KERNAL: OPEN y SAVE a una unidad ausente no daban DEVICE NOT PRESENT.**
+   Bajo ATN cualquier unidad presente baja DATA, asi que la ausencia de la
+   direccionada solo se ve al mandar datos (especificacion publica:
+   Butterfield, COMPUTE! n. 38): tras ATN, el oyente direccionado mantiene
+   DATA bajo hasta que el emisor suelta CLOCK. `KISEND` soltaba CLOCK sin
+   mirar, mandaba el byte a nadie y acababa en timeout de escritura (ST=2).
+   Ahora, antes de soltar CLOCK, si DATA ya esta alto no hay oyente: ST bit7,
+   sin enviar. OPEN y SAVE ya miraban ST bit7 despues del nombre. Ademas SAVE
+   escribia "SAVING" antes de saber si la unidad existe; el C64 no lo hace y
+   ahora se escribe despues. Comparado en VICE con C64 original + 1541
+   original como caja negra: OPEN1,9,15,"I", LOAD"X",9 y SAVE"X",9 dan los
+   mismos mensajes y ST=-128.
+2. **1541 libre: LOAD"$" + LIST salia vacio** (sin la direccion de carga
+   $0401 delante del listado). Corregido en Pascual_DOS-1541.
+3. **1541 libre: una unidad no direccionada sujetaba DATA** al soltarse ATN,
+   lo que tapaba el fallo 1. Corregido en Pascual_DOS-1541.
+
+Espacio: `KSRTAB` (el texto de SHIFT+RUN/STOP) pasa al hueco de la isla de
+RAMTAS para dejar sitio, en su propia seccion `.org $FD99`, pegada a IOINIT
+(con el relleno de $00 detras, la coincidencia con el original crecia de 10
+a 24 bytes; ver AUDITORIA_SIMILITUD.md). KERNAL libre: 73 -> 66 bytes.
+Comparador ciego: las mismas cifras que antes (515 bytes en coincidencias de
+8 o mas, maximo 54).
+
+`src/c64_build.py` leia solo el primer termino de un `.org`: con
+`.org $FDA3 - 10` la seccion se troceaba como si empezara en $FDA3, sin
+aviso. Ahora un `.org` con expresion aborta el build.
+
+Resultado (26 oct): 17 de 17, con 20 GET# a un fichero inexistente en 0,9 s y
+200 GET# en 5,5 s. Control negativo, con el KERNAL anterior a la seccion 24
+(f980d8e) y la ROM anterior de la 1541: 13 de 17. Fallan DEVICE NOT PRESENT
+(OPEN vuelve a READY sin error), el directorio (LIST vacio), 20 GET# a un
+fichero inexistente (19,3 s) y 200 GET# (7,8 s).
