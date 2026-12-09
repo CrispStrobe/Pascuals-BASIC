@@ -597,8 +597,8 @@ KSCNKEY:
         inx
         cpx #$08
         bne @col
-        lda #$00
-        sta $DC00       ; todas las filas activas (para STOP)
+        lda #$7F        ; [BW] leave row 7 selected ($7F), as the documented
+        sta $DC00       ; C64 KERNAL does: PEEK(56320) then reads joystick 2
         ; --- estado de shift: LSHIFT col1/bit7, RSHIFT col6/bit4 ---
         lda #$00
         sta KSHIFT
@@ -1090,7 +1090,7 @@ KSTOPRAW:
         lda $DC01
         and #$80        ; bit 7 = RUN/STOP
         tax             ; resultado a X (sobrevive a un IRQ)
-        lda #$00
+        lda #$7F        ; [BW] $7F, as after the keyboard scan (joystick 2)
         sta $DC00
         plp
         txa             ; A = resultado, fija Z
@@ -3994,6 +3994,15 @@ KRAMTAS:
         sta $B2
         rts
 
+; [BW] end of IOINIT (kept here because $FDA3-$FDD9 is full): start the
+; jiffy timer and leave CIA1 port A at $7F (keyboard row 7 selected), as
+; the documented C64 IOINIT does, so PEEK(56320) reads joystick 2.
+KIOEND: lda #$11        ; arrancar timer, recarga continua
+        sta $DC0E
+        lda #$7F
+        sta $DC00
+        rts
+
 ; texto que SHIFT+RUN/STOP mete en el bufer de teclado (aqui por espacio).
 ; Va al final de la isla, pegado a IOINIT: el hueco libre queda delante.
 .org $FD99
@@ -4030,9 +4039,7 @@ KIOINIT:
         sta $DC05
         lda #$81        ; habilitar IRQ de timer A
         sta $DC0D
-        lda #$11        ; arrancar timer, recarga continua
-        sta $DC0E
-        rts
+        jmp KIOEND      ; [BW] the rest lives in the free space before $FD99
 
 .org $FF48
 

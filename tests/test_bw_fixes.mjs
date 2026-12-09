@@ -1,0 +1,115 @@
+// Tests for the Brickwright fork's fixes (READ/DATA after ": ", RND(0),
+// $DC00 after the keyboard scan) plus a small BASIC regression set, run on
+// the floooh/chips C64 core.
+//
+//   BW_CHIPS=<dir with bw-chips.mjs> CHARGEN=<chargen.bin> node tests/test_bw_fixes.mjs [filter]
+import { boot } from './chips_c64.mjs';
+
+const filter = process.argv[2] || '';
+const cases = [];
+const test = (name, fn) => cases.push({ name, fn });
+
+const m = await boot();
+
+// ---------------- boot ----------------
+test('boot banner', () => {
+  const t = m.text();
+  return [/\*\*\*\* PASCUAL'S BASIC \*\*\*\*/.test(t) && /64K RAM SYSTEM  38911 BASIC BYTES FREE/.test(t) && /READY\./.test(t), t];
+});
+
+// ---------------- fix a: READ finds DATA after ": " ----------------
+const readCases = [
+  ['READ A$: DATA X', '10 READ A$: DATA X\n20 PRINT "R=";A$', 'R=X'],
+  ['READ A$:DATA X (no space)', '10 READ A$:DATA X\n20 PRINT "R=";A$', 'R=X'],
+  ['READ A,B:  DATA 3, 4 (two spaces)', '10 READ A,B:  DATA 3, 4\n20 PRINT "S=";A+B', 'S= 7'],
+  ['DATA after PRINT ": "', '10 READ A: PRINT "A=";A: DATA 5', 'A= 5'],
+  ['DATA 1: DATA 2', '10 DATA 1: DATA 2\n20 READ A,B: PRINT "AB=";A;B', 'AB= 1  2'],
+  ['DATA on later lines', '10 READ A$,B$,C\n20 PRINT A$;B$;C\n30 DATA "HI",THERE\n40 DATA  -2.5', 'HITHERE-2.5'],
+  ['RESTORE', '10 READ A: RESTORE: READ B: PRINT "AB=";A;B\n20 DATA 9', 'AB= 9  9'],
+  ['loop over DATA', '10 FOR I=1 TO 4: READ X: S=S+X: NEXT: PRINT "S=";S: END\n20 DATA 1,2\n30 GOTO 10: DATA 3,4', 'S= 10'],
+  ['READ into new variables after an expression', '10 X=Q+1: READ Q,R: PRINT "QR=";Q;R;X: DATA 6,7', 'QR= 6  7  1'],
+  ['OUT OF DATA still reported', '10 READ A,B: DATA 1', '?OUT OF DATA  ERROR IN 10'],
+];
+for (const [name, prog, want] of readCases)
+  test(`READ/DATA: ${name}`, () => { const out = m.run(prog); return [out.includes(want) && (want.startsWith('?') || !/ERROR/.test(out)), out]; });
+
+// ---------------- fix b: RND(0) varies ----------------
+test('RND(0) gives varying values in [0,1)', () => {
+  const out = m.run(`10 DIM A(19): FOR I=0 TO 19: A(I)=RND(0): FOR J=1 TO I*3: NEXT J,I
+20 N=0: B=0: FOR I=0 TO 19: IF A(I)<0 OR A(I)>=1 THEN B=B+1
+30 FOR J=0 TO I-1: IF A(J)=A(I) THEN N=N+1
+40 NEXT J,I: PRINT "DUP";N;"BAD";B`);
+  const r = /DUP (\d+) {1,2}BAD (\d+)/.exec(out.replace(/\s+/g, ' '));
+  return [r && Number(r[1]) <= 2 && Number(r[2]) === 0, out];
+});
+test('RND(0) in direct mode differs between calls', () => {
+  m.clear(); m.type('PRINT RND(0)\r'); m.waitReady(); m.frames(7); m.type('PRINT RND(0)\r'); m.waitReady();
+  const vals = m.screen().filter(r => /^ \.?\d/.test(r));
+  return [vals.length === 2 && vals[0] !== vals[1], vals.join(' | ')];
+});
+test('RND(-1) reseeds, RND(1) sequence repeats', () => {
+  const out = m.run('10 X=RND(-3): A=RND(1): B=RND(1)\n20 X=RND(-3): C=RND(1): D=RND(1)\n30 PRINT A=C AND B=D; A<>B; A>0 AND A<1');
+  return [/^ ?-1 +-1 +-1/.test(out), out];
+});
+test('RND(1) values in [0,1) and spread', () => {
+  const out = m.run('10 L=1: H=0: FOR I=1 TO 200: R=RND(1): IF R<L THEN L=R\n20 IF R>H THEN H=R\n30 NEXT: PRINT L<.05; H>.95; L>=0; H<1');
+  return [/^ ?-1 +-1 +-1 +-1/.test(out), out];
+});
+
+// ---------------- fix c: $DC00 after the keyboard scan ----------------
+test('PEEK(56320) = 127 with no joystick', () => {
+  m.clear(); m.type('PRINT PEEK(56320)\r'); m.waitReady();
+  const t = m.text();
+  return [/^ 127$/m.test(t), t.split('\n').filter(r => r.trim()).join(' | ')];
+});
+test('joystick port 2 reads through PEEK(56320)', () => {
+  const got = [];
+  for (const [mask, want] of [[1, 126], [2, 125], [4, 123], [8, 119], [16, 111], [0, 127]]) {
+    m.joystick(0, mask); m.frames(2);
+    m.clear(); m.type('PRINT PEEK(56320)\r'); m.waitReady();
+    const v = (m.text().match(/^ (\d+)$/m) || [])[1];
+    got.push(`${mask}:${v}`);
+    if (Number(v) !== want) { m.joystick(0, 0); return [false, got.join(' ')]; }
+  }
+  return [true, got.join(' ')];
+});
+test('joystick read in a running program (WAIT-free loop)', () => {
+  m.joystick(0, 8);
+  const out = m.run('10 J=0: FOR I=1 TO 50: J=J OR (127-(PEEK(56320) AND 127)): NEXT: PRINT "J=";J');
+  m.joystick(0, 0);
+  return [/J= 8\b/.test(out), out];
+});
+test('keyboard still works after the scan change', () => {
+  m.clear(); m.type('PRINT "KEYS OK";2+3\r'); m.waitReady();
+  return [/KEYS OK 5/.test(m.text()), m.text().split('\n').filter(r => r.trim()).join(' | ')];
+});
+
+// ---------------- general regressions ----------------
+const progs = [
+  ['FOR/NEXT with STEP', '10 FOR I=10 TO 1 STEP -3: PRINT I;: NEXT: PRINT', ' 10  7  4  1'],
+  ['nested loops', '10 FOR I=1 TO 3: FOR J=1 TO 3: S=S+I*J: NEXT J,I: PRINT "S=";S', 'S= 36'],
+  ['strings', '10 A$="HELLO": B$=MID$(A$,2,3)+LEFT$(A$,1)+RIGHT$(A$,2)\n20 PRINT B$;LEN(B$);ASC(A$);CHR$(65);STR$(12);VAL("3.5")*2', 'ELLHLO 6  72 A 12 7'],
+  ['string arrays + concatenation', '10 DIM N$(3): FOR I=0 TO 3: N$(I)=CHR$(65+I)+"X": NEXT\n20 FOR I=3 TO 0 STEP -1: T$=T$+N$(I): NEXT: PRINT T$', 'DXCXBXAX'],
+  ['2-D arrays', '10 DIM A(4,4): FOR I=0 TO 4: FOR J=0 TO 4: A(I,J)=I*J: NEXT J,I\n20 PRINT A(3,4)+A(4,4)', ' 28'],
+  ['integer variables', '10 A%=7.9: B%=-7.9: PRINT A%;B%;A%/2', ' 7 -8  3.5'],
+  ['GOSUB/RETURN', '10 GOSUB 100: GOSUB 100: PRINT "N=";N: END\n100 N=N+1: GOSUB 200: RETURN\n200 N=N*10: RETURN', 'N= 110'],
+  ['ON GOTO / IF THEN', '10 FOR I=1 TO 3: ON I GOTO 20,30,40\n20 PRINT "A";: GOTO 50\n30 PRINT "B";: GOTO 50\n40 PRINT "C";\n50 NEXT: IF I=4 THEN PRINT "!"', 'ABC!'],
+  ['DEF FN + math', '10 DEF FN F(X)=X*X+1: PRINT FN F(3); INT(-2.5); ABS(-4); SQR(16);\n20 PRINT INT(SIN(0)*100)', ' 10 -3  4  4  0'],
+  ['PEEK/POKE RAM', '10 POKE 49152,123: PRINT PEEK(49152)', ' 123'],
+  ['TI advances', '10 T=TI: FOR I=1 TO 300: NEXT: PRINT TI>T', '-1'],
+];
+for (const [name, prog, want] of progs)
+  test(`BASIC: ${name}`, () => { const out = m.run(prog); return [out.includes(want) && !/ERROR/.test(out), out]; });
+
+let fail = 0, n = 0;
+for (const { name, fn } of cases) {
+  if (filter && !name.includes(filter)) continue;
+  n++;
+  let ok, info;
+  try { [ok, info] = fn(); } catch (e) { ok = false; info = e.stack; }
+  console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${ok ? '' : '\n     ' + String(info).replace(/\n/g, '\n     ')}`);
+  if (!ok) fail++;
+}
+console.log(`\n${n - fail}/${n} passed`);
+m.destroy();
+process.exit(fail ? 1 : 0);
