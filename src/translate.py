@@ -605,6 +605,50 @@ if C64:
          "\tJSR\tFLOATC\t\n"
          "\tLDYI\t0\t;[C64] signo en LOFBUF: sin espacio delante\n"
          "\tJSR\tFOUTC\t\nSTROU2:")
+if C64:
+    # [BW fork] READ: the DATA search (DATLOP/NOWLIN) compared the byte right
+    # after a ":" with the DATA token, so a space in between ("10 READ A$:
+    # DATA X") was not recognised and READ ended in ?OUT OF DATA. The C64
+    # finds DATA there, as it does for every other statement (the interpreter
+    # skips spaces before a statement keyword). Skip spaces before the test.
+    _rep("NOWLIN:\tLDADY\tTXTPTR\t;HOW IS IT?\n\tTAX\t\n",
+         "NOWLIN:\tLDADY\tTXTPTR\t;HOW IS IT?\n"
+         "\tCMPI\t32\t;[BW] skip spaces before the statement\n"
+         "\tBNE\tDATSKP\t\n"
+         "\tINY\t\n"
+         "\tBNE\tNOWLIN\t;always (a line is shorter than 256 bytes)\n"
+         "DATSKP:\tTAX\t\n")
+    # [BW fork] PTRGET returns a pointer to a constant zero, instead of
+    # creating the variable, when it is called from the expression evaluator
+    # (ISVAR). The source recognises that caller by the LOW byte of the return
+    # address only, so any other JSR PTRGET whose return address has the same
+    # low byte is mistaken for it: READ's variable is then never created and
+    # READ/INPUT silently store nothing. The READ fix above moves code so that
+    # INLOOP lands exactly there ($xx42). Compare the high byte as well.
+    _rep("\tBNE\tNOTEVL\t;NO, CARRY ON.\n",
+         "\tBNE\tNOTEVL\t;NO, CARRY ON.\n"
+         "\tTSX\t;[BW] also compare the high byte of the return address\n"
+         "\tLDA\t258,X\t\n"
+         "\tCMPI\t(ISVRET-1)/256\t\n"
+         "\tBNE\tNOTEVL\t\n")
+    # ...which puts FINPTR out of reach of this branch (same JEQ technique
+    # as the FPWRT fixup above).
+    _rep("\tBEQ\tFINPTR\t;THAT'S IT ! THAT'S IT !\n",
+         "\tJEQ\tFINPTR\t;THAT'S IT ! THAT'S IT ! [BW: range]\n")
+    # [BW fork] RND(0): the source seeds RND(0) from the PET's VIA timers at
+    # CQHTIM = $E844, which on the C64 is KERNAL ROM, so every RND(0) gave
+    # the same number. Documented C64 behaviour: RND(0) takes its value from
+    # the free-running hardware timers/clock, so successive calls differ.
+    # Seed from CIA1 timer A (low $DC04 / high $DC05, the jiffy timer), the
+    # CIA1 time-of-day tenths ($DC08) and the low byte of the jiffy clock.
+    _rep("\tLDA\tCQHTIM\t\n\tSTA\tFACHO\t\n"
+         "\tLDA\tCQHTIM+4\t\n\tSTA\tFACMOH\t\n"
+         "\tLDA\tCQHTIM+1\t\n\tSTA\tFACMO\t\n"
+         "\tLDA\tCQHTIM+5\t\n\tSTA\tFACLO\t\n",
+         "\tLDA\t56324\t;[BW] CIA1 timer A low ($DC04)\n\tSTA\tFACHO\t\n"
+         "\tLDA\t56328\t;[BW] CIA1 TOD tenths ($DC08)\n\tSTA\tFACMOH\t\n"
+         "\tLDA\t56325\t;[BW] CIA1 timer A high ($DC05)\n\tSTA\tFACMO\t\n"
+         "\tLDA\tCQTIMR+2\t;[BW] jiffy clock low byte ($A2)\n\tSTA\tFACLO\t\n")
 # [C64] Banner de arranque: ver la reescritura al estilo C64 al inicio del
 # script (sobre el texto crudo, justo tras leer el fuente). Alli se cambia la
 # marca registrada de Commodore por el nombre propio, se anade la linea en

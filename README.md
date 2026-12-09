@@ -1,5 +1,9 @@
 # Free ROMs for the Commodore 64
 
+> **Brickwright fork.** This copy carries a few fixes on top of upstream
+> commit 84f96d0 (READ/DATA after ": ", RND(0), $DC00 after the keyboard
+> scan). See [NOTICE](NOTICE) for the list of changes.
+
 Drop-in replacement ROMs (BASIC + KERNAL) for the **stock** Commodore 64
 (16 KB of ROM, no extra banking), under a permissive license with an
 auditable provenance chain. The spirit is that of AltirraOS / Altirra
