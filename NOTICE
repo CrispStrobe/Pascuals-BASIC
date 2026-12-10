@@ -44,3 +44,38 @@ Changes in this fork
   * tests/test_bw_fixes.mjs + tests/chips_c64.mjs: tests for the above and a
     small BASIC regression set, run on the floooh/chips C64 core (see the
     header of test_bw_fixes.mjs for the environment it needs).
+
+2026-12-10
+  * tests/conformance/: a differential conformance harness. Each scenario
+    calls a documented KERNAL jump-table entry, BASIC entry point or RAM
+    vector from a small machine-code stub (or types a BASIC line) on the
+    original Commodore ROMs and on these ROMs, both on the floooh/chips C64
+    core, and compares only the outputs the Programmer's Reference Guide or
+    Mapping the C64 document for it. The original ROMs are read at run time
+    from C64_REAL_ROMS and never stored; the harness and its report
+    (docs/CONFORMANCE.md, `node tests/conformance/run.mjs --report`) hold
+    observed behaviour only, no ROM content.
+  * KERNAL fixes for the divergences it found, all from documented
+    behaviour (no Commodore code or disassembly used):
+    - RUN/STOP+RESTORE and BRK warm start: IOINIT and CINT after RESTOR
+      (screen cleared, colours and character set back to the defaults),
+      then BASIC through its warm-start vector ($A002).
+    - STOP ($FFE1) returns Z=1 when RUN/STOP is down, after CLRCHN, instead
+      of jumping into BASIC; UDTIM stores keyboard row 7 in $91 (STKEY),
+      which STOP reads. BASIC's own check (KBSTOP) prints BREAK.
+    - IOINIT: SID volume 0; the jiffy timer is $4025 on PAL and $4295 on
+      NTSC ($02A6); CINT sets it again after measuring the video standard,
+      and sets the keyboard buffer size ($0289) to 10.
+    - RAMTAS sets the screen page ($0288) to 4.
+    - $032E (USRCMD) defaults to $FE66.
+    - OPEN keeps SA OR $60 in the secondary-address table ($026D) and sends
+      nothing on the serial bus when there is no file name; CHKIN/CHKOUT
+      report error 5 (device not present), CHKOUT on the keyboard error 7.
+    - UNLSN/UNTLK set ST bit 7 when no device answers ATN.
+    - LOAD/SAVE on a serial device without a file name: error 8.
+    - Tape LOAD: RUN/STOP while waiting for PLAY returns C=1, A=0; BASIC
+      prints BREAK for I/O error 0.
+    - CHROUT: DEL pulls the rest of the row left (it only blanked the
+      character); the quote-mode flag $D4 toggles between 0 and 1;
+      CHR$(8)/CHR$(9) lock/unlock SHIFT+C= ($0291 bit 7).
+    (src/kernal.s; src/translate.py: ISCNTC -> KBSTOP)
