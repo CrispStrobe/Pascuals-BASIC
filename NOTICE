@@ -97,3 +97,11 @@ Changes in this fork
     the end of its $E000 tail, and LASTWR's 100-byte temporary stack (only
     used by the RAM build of the source) was dropped. Upstream issue #4.
     (src/version.s, src/rom.s, src/translate.py, src/kernal.s: KROMID, build.sh)
+  * Graphics characters typed inside quotes are stored as on the C64. The
+    line reader mapped screen codes $60-$7F to PETSCII $E0-$FF instead of
+    $A0-$BF (the codes C=+key gives), and reads pi (screen code $5E) back as
+    $FF; CHROUT prints $FF as pi. The screen editor dropped keys $DB-$FF
+    (C=+*, SHIFT+- ...). The keyboard tables gain C=+* ($DF), C=+- ($DC)
+    and the SHIFT graphics of + - @ * pound and the up arrow ($DB, $DD,
+    $BA, $C0, $A9, pi $DE). (src/kernal.s: KSC2P, KCHRIN, KSCROUT,
+    KEYTABS, KEYTABC)

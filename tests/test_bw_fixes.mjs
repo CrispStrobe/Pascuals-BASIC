@@ -171,6 +171,44 @@ for (const [name, base, id] of [['BASIC', 0xBFF0, 'PBAS'], ['KERNAL', 0xE1C0, 'P
     return [s.startsWith(id) && /^[\x21-\x7E]{1,11}$/.test(v) && m.peek(base + s.length) === 0, JSON.stringify(s)];
   });
 
+// ---------------- graphics characters typed inside quotes ----------------
+// A stock C64 stores C=+key graphics as PETSCII $A0-$BF (they show as screen
+// codes $60-$7F, which the line reader must map back to $A0-$BF, not
+// $E0-$FF), keeps C=+* ($DF), C=+- ($DC) and the SHIFT symbol graphics
+// ($DB, $DD, $C0, $A9, $BA), and reads pi back as $FF.
+function quotedLine(keys, buf) {
+  m.type('NEW\r'); m.waitReady(200); m.clear();
+  m.type('10 A$="');
+  for (const [mods, k] of keys) {
+    mods.forEach(x => m.M._bw_key_down(m.h, x)); m.frames(4);
+    m.M._bw_key_down(m.h, k); m.frames(4); m.M._bw_key_up(m.h, k); m.frames(2);
+    mods.forEach(x => m.M._bw_key_up(m.h, x)); m.frames(3);
+  }
+  if (buf) { buf.forEach((c, i) => m.M._bw_mem_write(m.h, 0x0277 + i, c)); m.M._bw_mem_write(m.h, 0xC6, buf.length); m.frames(5); }
+  m.type('"\r'); m.frames(5);
+  const b = []; for (let a = 0x0809; a < 0x0820; a++) { const v = m.peek(a); if (v === 0x22 || !v) break; b.push(v); }
+  m.type('NEW\r'); m.waitReady(200);
+  return b.map(v => v.toString(16).toUpperCase()).join(' ');
+}
+const CBM = 0x0F;
+test('C= graphics keys inside quotes are stored as on the C64', () => {
+  const got = quotedLine([[[CBM], 0x41], [[CBM], 0x56], [[CBM], 0x2A], [[CBM], 0x2D], [[CBM], 0x40], [[CBM], 0x2B]]);
+  return [got === 'B0 BE DF DC A4 A6', got];   // C=+A C=+V C=+* C=+- C=+@ C=++
+});
+test('graphics characters from the keyboard buffer inside quotes', () => {
+  const got = quotedLine([], [0xB0, 0xBF, 0xDF, 0xDB, 0xDD, 0xDE, 0xC0, 0xA9, 0xBA]);
+  return [got === 'B0 BF DF DB DD FF C0 A9 BA', got];
+});
+test('LIST shows pi typed inside quotes as pi', () => {
+  m.type('NEW\r'); m.waitReady(200); m.clear();
+  m.type('10 A$="'); m.M._bw_mem_write(m.h, 0x0277, 0xDE); m.M._bw_mem_write(m.h, 0xC6, 1); m.frames(5); m.type('"\r');
+  m.clear(); m.type('LIST\r'); m.waitReady();
+  const row = [...Array(120)].map((_, c) => m.peek(0x0400 + c));
+  const ok = row.indexOf(0x5E) > 0;   // screen code $5E = pi
+  m.type('NEW\r'); m.waitReady(200);
+  return [ok, row.slice(40, 60).map(v => v.toString(16)).join(' ')];
+});
+
 // ---------------- general regressions ----------------
 const progs = [
   ['FOR/NEXT with STEP', '10 FOR I=10 TO 1 STEP -3: PRINT I;: NEXT: PRINT', ' 10  7  4  1'],
