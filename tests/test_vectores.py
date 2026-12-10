@@ -182,7 +182,7 @@ def main():
             0x20, 0x5B, 0xFF,   # JSR $FF5B CINT
             0x58,
             0xA9, 0x51, 0x20, 0xD2, 0xFF,   # 'Q' a CHROUT
-            0x4C, 0x1A, 0xC0]
+            0x4C, 0x17, 0xC0]  # [BW] JMP * (was $C01A, past the end: a BRK)
     mq.mem.write(0xC000, prog)
     m.pc = 0xC000
     for n in range(4_000_000):

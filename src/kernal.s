@@ -141,6 +141,9 @@ KCINT:
         bpl @ntsc       ; volvio a < 256 sin pasar por la 311
 @pal:   inx
 @ntsc:  stx $02A6
+        jsr KIOTMR      ; [BW] jiffy timer for this video standard (PAL/NTSC)
+        lda #10
+        sta $0289       ; [BW] keyboard buffer size (XMAX, 649), as CINT does on the C64
         ; --- limpiar pantalla y color ---
         jsr KCLS
         ; --- estado de teclado y editor ---
@@ -215,8 +218,10 @@ KSCROUT:
         ;     RETURN sale de los dos modos ---
         cmp #$22
         bne @noq
+        lsr KQTSW       ; [BW] toggle 0 <-> 1 ($D4 is 0 outside quotes)
+        bcs @q0
         inc KQTSW
-        jmp @ok1        ; la comilla se imprime normal
+@q0:    jmp @ok1        ; la comilla se imprime normal
 @noq:   cmp #$8D        ; SHIFT+RETURN: retorno de carro
         bne @no8d
         jmp @cr
@@ -300,7 +305,15 @@ KSCROUT:
         beq @jinst
         cmp #$20
         bcs @ok1
-        jmp @done       ; otros controles: ignorar
+        cmp #$08        ; [BW] CHR$(8): lock SHIFT+C= (bit 7 of $0291, 657)
+        beq @lk
+        cmp #$09        ; [BW] CHR$(9): unlock it
+        bne @jd8
+        lda #$00
+        .byte $2C       ; (BIT abs: skip the next LDA)
+@lk:    lda #$80
+        sta $0291
+@jd8:   jmp @done       ; otros controles: ignorar
 @jhome: jmp @home
 @jinst: jmp @inst
 @ok1:
@@ -395,7 +408,16 @@ KSCROUT:
         beq @done       ; en columna 0 no hay nada que borrar
         dec KCOL
         ldy KCOL
-        lda #$20
+@pull:  iny             ; [BW] pull the rest of the row one column left,
+        cpy #40         ; as DEL does on the C64 (it was only blanked)
+        bcs @cap
+        lda (KPNT),Y
+        dey
+        sta (KPNT),Y
+        iny
+        bne @pull
+@cap:   lda #$20
+        ldy #39
         sta (KPNT),Y
         jmp @done
 @down:  clc
@@ -898,23 +920,9 @@ KCHRIN: lda KDFLTN
         beq @jb3        ; ya en columna 0
         dec KCOL
 @jb3:   jmp @bucle
-@del2:  jsr KCUROFF
-        lda KCOL
-        beq @jb2        ; nada que borrar en columna 0
-        dec KCOL
-        ldy KCOL
-@pull:  iny
-        cpy #40
-        bcs @cap
-        lda (KPNT),Y
-        dey
-        sta (KPNT),Y
-        iny
-        jmp @pull
-@cap:   lda #$20
-        ldy #39
-        sta (KPNT),Y
-@jb2:   jmp @bucle
+@del2:  lda #$14        ; [BW] DEL: KCHROUT pulls the row left (one copy of the code)
+        jsr KCHROUT
+        jmp @bucle
 
 @fin:   jsr KCUROFF
         lda #$00
@@ -1099,7 +1107,11 @@ KSTOPRAW:
 ; ------------------------------------------------------------
 ; UDTIM: reloj jiffy
 ; ------------------------------------------------------------
-KUDTIM: inc KTIME+2
+KUDTIM: lda #$7F        ; [BW] keyboard row 7 -> $91 (STKEY, 145): $7F = RUN/STOP,
+        sta $DC00       ; $FF = nothing; STOP ($FFE1) reads it, as on the C64
+        lda $DC01
+        sta $91
+        inc KTIME+2
         bne @r
         inc KTIME+1
         bne @r
@@ -1113,12 +1125,32 @@ KUDTIM: inc KTIME+2
 ; ISTOP ($0328/$FFE1) tal como lo espera el BASIC PET: si RUN/STOP esta
 ; pulsada, rompe la ejecucion saltando a STOP del BASIC (imprime BREAK
 ; y vuelve a READY). Si no, devuelve con el flag.
-KSTOP:  jsr KSTOPRAW
-        bne @ret        ; no pulsada: volver con el flag
-        lda #$00        ; Z=1 y...
-        sec             ; ...C=1 -> STOP imprime "BREAK" y va a READY
-        jmp STOP
+; [BW] Documented C64 behaviour: STOP returns Z=1 if the last UDTIM saw
+; RUN/STOP ($91 = $7F) and then restores the default channels (CLRCHN);
+; it does not leave the caller. BASIC's own check (KBSTOP below) prints
+; BREAK. Before, STOP jumped into BASIC, so a machine-code program that
+; called $FFE1 never got control back.
+KSTOP:  lda $91
+        cmp #$7F
+        bne @ret        ; no pulsada: Z=0
+        php
+        jsr KCLRCHN
+        plp             ; Z=1
 @ret:   rts
+
+; [BW] BASIC's RUN/STOP test (ISCNTC, called per statement and by LIST):
+; through the STOP vector, then BREAK.
+KBSTOP: jsr $FFE1
+        bne @r
+        sec             ; Z=1, C=1 -> STOP prints BREAK and returns to READY
+        jmp STOP
+@r:     rts
+
+; [BW] control messages (moved here from the LOAD/SAVE code for space)
+MSRCH:  .byte $0D,"SEARCHING FOR ",0
+MSRCH0: .byte $0D,"SEARCHING",0
+MLOAD:  .byte $0D,"LOADING",0
+MVERIF: .byte $0D,"VERIFYING",0
 
 
 FIJA $E9FF
@@ -1143,6 +1175,7 @@ KCLRLN: jsr KROWP
         rts
 
 KROWSEL: .byte $FE,$FD,$FB,$F7,$EF,$DF,$BF,$7F
+MSAVE:  .byte $0D,"SAVING ",0   ; [BW] moved here for space
 
 
 ;.org $EA31: manejador principal del IRQ (destino por defecto de $0314).
@@ -1313,9 +1346,11 @@ KNMI:   jsr KCBMCHK     ; ¿cartucho CBM80?
 ; RUN/STOP-RESTORE y el BRK por defecto ($FE66).
 KWARM:  ldx #$FF
         txs             ; resetear la pila
-        cli
         jsr KRESTOR     ; restaurar vectores de pagina 3
-        jmp READY       ; entrada en caliente del BASIC
+        jsr KIOINIT     ; [BW] I/O, as the C64 warm start does
+        jsr KCINT       ; [BW] VIC + editor: colours back, screen cleared
+        cli
+        jmp ($A002)     ; [BW] BASIC warm start vector (READY)
 
 ; --- tabla ROM de vectores por defecto para pagina 3 ---
 KVECTAB:
@@ -1332,7 +1367,7 @@ KVECTAB:
         .word KSTOP     ; $0328 ISTOP
         .word KGETIN    ; $032A IGETIN
         .word KCLALL    ; $032C ICLALL
-        .word KSTUB     ; $032E USRCMD (vector libre, sin uso en C64)
+        .word KBRKDEF   ; $032E USRCMD: $FE66 by default, as documented (Mapping)
         .word KLOAD     ; $0330 ILOAD
         .word KSAVE     ; $0332 ISAVE
 KVECEND:
@@ -1353,9 +1388,6 @@ KVECTOR:
         bpl @v
         rts
 
-
-KSTUB:  clc
-        rts
 
 ; READST ($FFB7): devolver el estado de E/S del kernal (ST).
 KREADST:lda KSTATUS
@@ -1516,10 +1548,8 @@ KLSTN2: php
         jsr KDATHI
         jsr KATNDLY     ; dar tiempo a los dispositivos a responder a ATN
         ; chequeo de presencia: un dispositivo presente asierta DATA (bajo) como
-        ; ack de ATN. DATA alto tras el settle = no hay dispositivo.
-        lda SERPRT
-        and #B_DATIN
-        beq @present
+        ; ack de ATN. DATA alto tras el settle = no hay dispositivo (C=1).
+        bcc @present
         lda KSTATUS
         ora #$80        ; bit7: dispositivo no presente
         sta KSTATUS
@@ -1556,6 +1586,7 @@ KATNDLY:txa
         jsr KDATHI      ; en UNTALK la teniamos baja (ack del ultimo byte)
         ldx #$FE
         ldy #$7F
+        clc             ; [BW] C=0: a device answered
 @w:     lda SERPRT
         and #B_DATIN
         beq @fin        ; DATA bajo: el dispositivo ha respondido a ATN
@@ -1563,6 +1594,7 @@ KATNDLY:txa
         bne @w
         inx
         bne @w
+        sec             ; [BW] C=1: nobody answered (device not present)
 @fin:   pla
         tay
         pla
@@ -1617,11 +1649,10 @@ KUNLSN: jsr KISCLR
         jsr KATNLO
         jsr KCLKLO      ; CLOCK asertado durante ATN
         jsr KATNDLY     ; dar tiempo al dispositivo a responder a la re-asercion de ATN
+        php             ; [BW] C=1: nobody answered ATN
         lda #$3F        ; recargar aqui: KATNLO/KCLKLO/KATNDLY destruyen A
         jsr KISEND      ; byte de liberacion: su handshake no es fiable ni relevante
-        pla
-        sta KSTATUS     ; restaurar (el dispositivo libera el bus, no hace ack)
-        jmp KATNFIN
+        jmp KUNFIN
 ; UNTLK ($FFAB): UNTALK
 KUNTLK: php             ; sin IRQ de ATN al final del UNTALK
         sei
@@ -1632,10 +1663,14 @@ KUNTLK: php             ; sin IRQ de ATN al final del UNTALK
         jsr KATNLO
         jsr KCLKLO      ; CLOCK asertado durante ATN
         jsr KATNDLY     ; settle de ATN
+        php             ; [BW] C=1: nobody answered ATN
         lda #$5F
         jsr KISEND
+KUNFIN: plp
         pla
-        sta KSTATUS
+        bcc @st         ; [BW] restore ST, plus bit 7 (device not present)
+        ora #$80        ; when no device answered, as on the C64
+@st:    sta KSTATUS
 KATNFIN:jsr KATNHI
         jsr KCLKHI
         jmp KPLPC       ; la P la apilaron KUNLSN/KUNTLK
@@ -1932,12 +1967,15 @@ KOPEN:  lda KLA
         lda KFA
         sta KFAT,X
         lda KSA
+        ora #$60        ; [BW] the table holds SA OR $60 (Mapping, $026D)
         sta KSAT,X
         inc KLDTND
         ; --- si es dispositivo serie (>=4), abrir el canal por el bus ---
         lda KFA
         cmp #$04
         bcc @done
+        lda KFNLEN      ; [BW] no name: nothing is sent; the device is first
+        beq @done       ; addressed by CHKIN/CHKOUT (C64: OPEN 4,4 never fails)
         lda #$00
         sta KSTATUS     ; estado limpio al iniciar la transaccion serie
         lda KFA
@@ -2010,51 +2048,58 @@ KCLOSE: pha             ; guardar num de fichero logico
 KCHKIN: txa
         pha             ; el fichero logico vuelve en X (el BASIC hace STX CHANNL)
         jsr KFINDFL
-        bcs @hay
-        pla
-        tax
-        lda #$03        ; error 3: fichero no abierto
-        sec
-        rts
-@hay:   lda KFAT,X
+        bcc KCHE3       ; error 3: fichero no abierto
+        lda KFAT,X
         sta KDFLTN      ; dispositivo de entrada = el del fichero
         cmp #$04
-        bcc @done       ; no serie: listo
+        bcc KCHOK       ; no serie: listo
         lda KSAT,X      ; leer secundaria ANTES (KTALK->KISEND destruye X)
-        ora #$60        ; secundaria de TALK
         pha
         lda KFAT,X
         jsr KTALK       ; A = dispositivo -> TALK
         pla
         jsr KTKSA
-@done:  pla
-        tax
-        clc
-        rts
+        lda KSTATUS     ; [BW] no device: error 5 (DEVICE NOT PRESENT)
+        bpl KCHOK
+        lda #$00
+        sta KDFLTN      ; input back to the keyboard
+        beq KCHE5
 ; CHKOUT ($FFC9): X = fichero logico -> canal de salida
 KCHKOUT: txa
         pha             ; el fichero logico vuelve en X (el BASIC hace STX CHANNL)
         jsr KFINDFL
-        bcs @hay
-        pla
-        tax
-        lda #$03
-        sec
-        rts
-@hay:   lda KFAT,X
+        bcc KCHE3
+        lda KFAT,X
+        beq KCHE7       ; [BW] the keyboard is not an output device: error 7
         sta KDFLTO      ; dispositivo de salida = el del fichero
         cmp #$04
-        bcc @done       ; no serie: listo
+        bcc KCHOK       ; no serie: listo
         lda KSAT,X      ; leer secundaria ANTES (KLISTN->KISEND destruye X)
-        ora #$60        ; secundaria de LISTEN (canal de datos)
         pha
         lda KFAT,X
         jsr KLISTN      ; A = dispositivo -> LISTEN
         pla
         jsr KSECND
-@done:  pla
+        lda KSTATUS     ; [BW] no device: error 5 (DEVICE NOT PRESENT)
+        bpl KCHOK
+        lda #$03
+        sta KDFLTO      ; output back to the screen
+        bne KCHE5
+KCHOK:  pla
         tax
         clc
+        rts
+; [BW] error exits of CHKIN/CHKOUT: A = error number, C=1, X = logical file
+KCHE7:  lda #$07
+        .byte $2C
+KCHE5:  lda #$05
+        .byte $2C
+KCHE3:  lda #$03
+        tay
+        pla
+        tax
+        tya
+        sec
         rts
 
 ; ------------------------------------------------------------
@@ -2250,15 +2295,18 @@ KLOAD:  sta KVERCK
         lda KFA
         cmp #$04
         bcs @ser
-        lda KFA
         cmp #$01
         bne @notape
         jmp tape_load       ; dispositivo 1 = cinta (devuelve clc/sec + X/Y o A)
 @notape:
         lda #$09            ; otros dispositivos no-serie: no soportados
+        .byte $2C
+@e8:    lda #$08            ; [BW] error 8: MISSING FILE NAME
         sec
         rts
-@ser:   lda #$00
+@ser:   lda KFNLEN          ; [BW] serial LOAD needs a name
+        beq @e8
+        lda #$00
         sta KSTATUS
         jsr KSRCHMSG        ; "SEARCHING FOR <nombre>" si los mensajes ON
         ; 1) enviar el nombre por el canal de OPEN (secundaria $F0|SA)
@@ -2356,10 +2404,14 @@ KSAVE:  stx KLDPTR          ; fin+1
         cmp #$01
         beq @tape           ; dispositivo 1 = cinta
         lda #$09            ; otros dispositivos < 4: no soportado
+        .byte $2C
+@e8:    lda #$08            ; [BW] error 8: MISSING FILE NAME
         sec
         rts
 @tape:  jmp tape_save       ; KSAVPTR=inicio, KLDPTR=fin+1, nombre via SETNAM
-@ser:   lda #$00
+@ser:   lda KFNLEN          ; [BW] serial SAVE needs a name
+        beq @e8
+        lda #$00
         sta KSTATUS
         ; 1) enviar el nombre (canal OPEN, secundaria $F0|SA)
         lda KFA
@@ -2466,11 +2518,6 @@ KPRNAM:                     ; imprime KFNLEN bytes del nombre desde KFNADR
         iny
         bne @l
 @d:     rts
-MSRCH:  .byte $0D,"SEARCHING FOR ",0
-MSRCH0: .byte $0D,"SEARCHING",0
-MLOAD:  .byte $0D,"LOADING",0
-MVERIF: .byte $0D,"VERIFYING",0
-MSAVE:  .byte $0D,"SAVING ",0
 ; fija KMSGFL segun el modo: bit7 si modo directo (CURLIN+1=$FF), si no 0.
 KDIRMSG:lda #$00
         ldy CURLIN+1
@@ -2483,9 +2530,10 @@ KDIRMSG:lda #$00
 ; Los mensajes viven aqui, en el KERNAL, porque la ROM del BASIC esta
 ; llena. Texto en ingles descriptivo (interfaz observable, nivel A/B).
 ; ------------------------------------------------------------
-KIOERR: cmp #$01
-        bcs @ok
-        lda #$01
+KIOERR: tax             ; [BW] error 0 = stopped by RUN/STOP: BREAK
+        bne @ok
+        sec
+        jmp STOP
 @ok:    cmp #$0A
         bcc @ok2
         lda #$01
@@ -2652,6 +2700,11 @@ wqhi=$0122          ; cola de pulsos (4 huecos, hi)
 TSM=456
 TML=608
 
+; [BW] RUN/STOP while waiting for PLAY: nothing set up yet, just return
+tl_wstop:
+        lda #$00
+        sec
+        rts
 ; --- envoltorio: llamado desde KLOAD con dispositivo==1 ---
 ; entra: KLDPTR=destino, KSA=relocalizar(0)/dir-fichero, KVERCK=verify
 ; sale: clc + X/Y=fin+1 (exito) | sec + A=codigo (error)
@@ -2681,6 +2734,8 @@ tape_load:
         ldy #>MPLAY
         jsr STROUT
 tl_waitp:
+        jsr KSTOPRAW        ; [BW] RUN/STOP: give up, C=1 A=0 (PRG: error 0
+        beq tl_wstop        ; = routine terminated by the STOP key)
         lda $01
         and #$10
         bne tl_waitp        ; bit4=1 -> aun sin pulsar, esperar
@@ -3973,23 +4028,17 @@ KRAMTAS:
                         ; $0200-$03FF); los vectores los pone RESTOR despues
         inx
         bne @rt2
-        sta KTIME       ; reloj jiffy a cero
-        sta KTIME+1
-        sta KTIME+2
-        ; punteros e indices de E/S por defecto
-        lda #$00
-        sta KMBOT       ; inicio de memoria = $0800
-        sta KLDTND
-        sta KDFLTN      ; entrada por defecto = teclado
+        ; [BW] the loops above already zeroed the jiffy clock, KMBOT/KMTOP
+        ; low bytes, the open-file count and the input device
         lda #$08
-        sta KMBOT+1
-        lda #$00
-        sta KMTOP       ; tope de memoria = $A000
+        sta KMBOT+1     ; inicio de memoria = $0800
         lda #$A0
-        sta KMTOP+1
-        lda #$03
-        sta KDFLTO      ; salida por defecto = pantalla
-        sta $B3         ; TAPE1 (178/179): puntero al bufer de cinta, $033C
+        sta KMTOP+1     ; tope de memoria = $A000
+        ldx #$03
+        stx KDFLTO      ; salida por defecto = pantalla
+        stx $B3         ; TAPE1 (178/179): puntero al bufer de cinta, $033C
+        inx
+        stx $0288       ; [BW] screen at $0400 (PRG: RAMTAS sets the screen base)
         lda #$3C
         sta $B2
         rts
@@ -3997,7 +4046,19 @@ KRAMTAS:
 ; [BW] end of IOINIT (kept here because $FDA3-$FDD9 is full): start the
 ; jiffy timer and leave CIA1 port A at $7F (keyboard row 7 selected), as
 ; the documented C64 IOINIT does, so PEEK(56320) reads joystick 2.
-KIOEND: lda #$11        ; arrancar timer, recarga continua
+; [BW] KIOTMR: CIA1 timer A for a 1/60 s jiffy on this machine: $4025
+; on PAL, $4295 on NTSC ($02A6 = 1 PAL / 0 NTSC, set by CINT). IOINIT
+; uses it and CINT calls it again once it has measured the video standard.
+KIOEND:
+KIOTMR: lda #$25
+        ldx #$40
+        ldy $02A6
+        bne @s
+        lda #$95
+        ldx #$42
+@s:     sta $DC04
+        stx $DC05
+        lda #$11        ; arrancar timer, recarga continua
         sta $DC0E
         lda #$7F
         sta $DC00
@@ -4032,11 +4093,9 @@ KIOINIT:
         sta $DD02
         lda #$03
         sta $DD00
-        ; --- reloj jiffy: CIA1 timer A ~60 Hz ---
-        lda #$95
-        sta $DC04
-        lda #$42
-        sta $DC05
+        lda #$00
+        sta $D418       ; [BW] SID volume 0 (IOINIT silences the SID)
+        ; --- reloj jiffy: CIA1 timer A, 1/60 s (KIOTMR) ---
         lda #$81        ; habilitar IRQ de timer A
         sta $DC0D
         jmp KIOEND      ; [BW] the rest lives in the free space before $FD99

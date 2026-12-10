@@ -635,6 +635,12 @@ if C64:
     # as the FPWRT fixup above).
     _rep("\tBEQ\tFINPTR\t;THAT'S IT ! THAT'S IT !\n",
          "\tJEQ\tFINPTR\t;THAT'S IT ! THAT'S IT ! [BW: range]\n")
+    # [BW fork] The source's RUN/STOP test calls the KERNAL STOP routine
+    # ($FFE1) and expected it to leave for BASIC's STOP itself. The documented
+    # C64 STOP returns to its caller with Z=1 (machine-code programs call it
+    # too), so BASIC now goes through KBSTOP (src/kernal.s): STOP via $FFE1,
+    # then BREAK when it reports the key.
+    _rep("ISCNTC = 65505  ", "ISCNTC = KBSTOP  ;[BW] $FFE1, then BREAK")
     # [BW fork] RND(0): the source seeds RND(0) from the PET's VIA timers at
     # CQHTIM = $E844, which on the C64 is KERNAL ROM, so every RND(0) gave
     # the same number. Documented C64 behaviour: RND(0) takes its value from
