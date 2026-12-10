@@ -79,3 +79,29 @@ Changes in this fork
       character); the quote-mode flag $D4 toggles between 0 and 1;
       CHR$(8)/CHR$(9) lock/unlock SHIFT+C= ($0291 bit 7).
     (src/kernal.s; src/translate.py: ISCNTC -> KBSTOP)
+  * LOAD from direct mode sets the start of variables (45/46) to the end of
+    what it loaded, relinks and clears the variable pointers with any
+    secondary address, not only with 0. LOAD"X",8,1 left 45/46 at $0803, so
+    the first variables of a BASIC program loaded that way (VICE's autostart
+    types LOAD"*",8,1) overwrote its own lines. A LOAD with a non-zero
+    secondary address inside a program still leaves the pointers alone.
+    Upstream issue #1. (src/kernal.s: BLOAD)
+  * Upstream issue #2 ($DC00 after STOP) is fixed by the STOP rewrite
+    above (STOP reads $91 and no longer writes CIA1 port A);
+    tests/test_bw_fixes.mjs now checks it with the issue's own program.
+  * ID blocks at fixed offsets so emulators can recognise every release:
+    "PBAS" + version + NUL at $BFF0 (offset $1FF0 of basic_c64.bin) and
+    "PKRN" + version + NUL at $E1C0 (offset $01C0 of kernal_c64.bin). The
+    version is PB_VERSION in src/version.s; README, "Identifying the ROM".
+    To make room, BASIC's FACAY/INIADR moved from the end of $A000-$BFFF to
+    the end of its $E000 tail, and LASTWR's 100-byte temporary stack (only
+    used by the RAM build of the source) was dropped. Upstream issue #4.
+    (src/version.s, src/rom.s, src/translate.py, src/kernal.s: KROMID, build.sh)
+  * Graphics characters typed inside quotes are stored as on the C64. The
+    line reader mapped screen codes $60-$7F to PETSCII $E0-$FF instead of
+    $A0-$BF (the codes C=+key gives), and reads pi (screen code $5E) back as
+    $FF; CHROUT prints $FF as pi. The screen editor dropped keys $DB-$FF
+    (C=+*, SHIFT+- ...). The keyboard tables gain C=+* ($DF), C=+- ($DC)
+    and the SHIFT graphics of + - @ * pound and the up arrow ($DB, $DD,
+    $BA, $C0, $A9, pi $DE). (src/kernal.s: KSC2P, KCHRIN, KSCROUT,
+    KEYTABS, KEYTABC)

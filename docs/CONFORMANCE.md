@@ -292,11 +292,11 @@ Verdict per entry: **pass** = every compared output matches in every scenario, *
   - ICLRCH $0322: real $F333 / open $EBE4
   - IBASIN (CHRIN) $0324: real $F157 / open $E719
   - IBSOUT (CHROUT) $0326: real $F1CA / open $E27B
-  - ISTOP $0328: real $F6ED / open $E9B0
-  - IGETIN $032A: real $F13E / open $E4E1
+  - ISTOP $0328: real $F6ED / open $E9AC
+  - IGETIN $032A: real $F13E / open $E4F3
   - ICLALL $032C: real $F32F / open $EC00
-  - ILOAD $0330: real $F4A5 / open $F10F
-  - ISAVE $0332: real $F5ED / open $F1C4
+  - ILOAD $0330: real $F4A5 / open $F115
+  - ISAVE $0332: real $F5ED / open $F1CA
 
 ### KERNAL RAM vectors $0314-$0333 (chaining) ($0326): pass
 
@@ -316,7 +316,7 @@ Verdict per entry: **pass** = every compared output matches in every scenario, *
 ### LINPRT ($BDCD): fail
 
 - **12345**: differs. Compared: Mapping: LINPRT ($BDCD) prints the unsigned integer A (high) / X (low) in decimal (used by LIST for line numbers). Compared: screen.
-  - screen RAM $0400-$07E7: row 0: real "12345" / open ""; row 1: real "" / open "READY."
+  - screen RAM $0400-$07E7: row 0: real "12345" / open ""
   - this build's LINPRT at $BC0D: all compared outputs match
 
 ### GIVAYF ($B391): fail
@@ -365,7 +365,7 @@ Verdict per entry: **pass** = every compared output matches in every scenario, *
 ### FSUB ($B850): fail
 
 - **2.25 - 1.5**: differs. Compared: Mapping: FSUB ($B850) combines FAC1 with the packed number at A (low) / Y (high): FAC1 = memory - FAC1. Mapping: FAC1 is at $61 (exponent), $62-$65 (mantissa), $66 (sign, bit 7). Compared: FAC1.
-  - FAC1 exponent+mantissa $61-$65: real $80 $C0 $00 $00 $00 / open $0A $C7 $A1 $19 $00
+  - FAC1 exponent+mantissa $61-$65: real $80 $C0 $00 $00 $00 / open $86 $A6 $00 $4D $A0
   - this build's FSUB at $B667: all compared outputs match
 
 ### FMULT ($BA28): fail

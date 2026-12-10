@@ -542,9 +542,15 @@ if C64:
          "\tLDAI\tNCMPOS\t\n"
          "\tSTA\tNCMWID\t\n",
          "\tJSR\tINIADR\t;[C64] vectores ADRAY1/ADRAY2\n")
-    # Las rutinas nuevas van al final del tramo $A000 (la continuacion en
-    # $E000, donde esta INIT, no tiene hueco).
-    _rep("\n.org $E000  ;[C64]",
+    # [BW] LASTWR: ".res 100" es la pila temporal de la version en RAM del
+    # fuente (ROMSW=0); en ROM nadie la usa (el PEEK que la citaba ya no esta),
+    # y eran 100 ceros en $E175-$E1D8. Se quita para dejar sitio al final de
+    # la continuacion en $E000.
+    _rep("LASTWR:  \n\t.res 100 ;SPACE FOR TEMP STACK.\n",
+         "LASTWR:  ;[BW] sin la pila temporal de la version en RAM\n")
+    # Las rutinas nuevas van al final de la continuacion en $E000 (el tramo
+    # $A000 acaba en el bloque de identificacion de $BFF0, ver mas abajo).
+    result = result.rstrip("\n") + (
          "\n;[C64] destino de ADRAY1: FAC -> entero con signo en A (alto) / Y (bajo)\n"
          "FACAY:\tJSR\tAYINT\t\n"
          "\tLDA\tFACMO\t\n"
@@ -555,7 +561,16 @@ if C64:
          "\tSTWD\tADRAY1\t\n"
          "\tLDWDI\tGIVAYF\t\n"
          "\tSTWD\tADRAY2\t\n"
-         "\tRTS\t\n"
+         "\tRTS\t\n")
+    # [BW] Bloque de identificacion de la ROM del BASIC, en una posicion fija
+    # (formato estable, README "Identifying the ROM"): en $BFF0 (desplazamiento
+    # $1FF0 del fichero) "PBAS" y la version terminada en NUL (PB_VERSION, en
+    # version.s). Los emuladores reconocen asi cualquier version. Nadie lee ni
+    # llama a estos bytes; el ensamblado falla si el codigo llega a $BFF0.
+    _rep("\n.org $E000  ;[C64]",
+         "\n.assert * <= $BFF0, error, \"BASIC: el tramo $A000 pisa el bloque de identificacion de $BFF0\"\n"
+         ".res $BFF0 - *, 0\n"
+         "PBASID:\t.byte \"PBAS\", PB_VERSION, 0\t;[BW] identificacion (README)\n"
          "\n.org $E000  ;[C64]")
     # Delta C64: posicion de impresion (POS, TAB, coma) = columna del cursor
     # del editor ($D3, 211). El 198 del fuente era la del PET; en el C64 es

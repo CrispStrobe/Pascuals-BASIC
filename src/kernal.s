@@ -338,8 +338,11 @@ KSCROUT:
         sec
         sbc #$40        ; $A0-$BF -> $60-$7F (graficos C=)
         jmp @store
-@rc0:   sec
-        sbc #$80        ; $C0-$FF -> $40-$7F (graficos shift)
+@rc0:   cmp #$FF        ; [BW] $FF es pi, como $DE (pantalla $5E)
+        bne @rc1
+        lda #$DE
+@rc1:   sec
+        sbc #$80        ; $C0-$FE -> $40-$7E (graficos shift)
 @store: ora KRVS        ; inverso: bit 7 si esta activo
         ldy KCOL
         sta (KPNT),Y
@@ -457,7 +460,8 @@ KSCROUT:
         clc
         rts
 
-; codigo de pantalla (A) -> PETSCII (A) al leer la linea. Dentro de
+; codigo de pantalla (A) -> PETSCII (A) al leer la linea: $00-$1F -> $40-$5F,
+; $20-$3F igual, $40-$5F -> $C0-$DF, $60-$7F -> $A0-$BF. Dentro de
 ; comillas, un caracter invertido es un control escrito en modo comillas
 ; ($80-$9F -> $00-$1F, $C0-$DF -> $80-$9F); fuera, el inverso se ignora.
 KSC2P:  cmp #$22
@@ -485,7 +489,13 @@ KSC2P:  cmp #$22
         bcc @a40        ; sc 0-31 -> PETSCII $41-$5F
         cmp #$40
         bcc @r          ; sc $20-$3F: identico
-        adc #$7F        ; sc $40-$7E -> PETSCII $C0+ (C=1: +$80)
+        cmp #$60        ; [BW] sc $60-$7F -> PETSCII $A0-$BF, los codigos que
+        bcc @c0         ; dan C=+tecla, como guarda el C64 (antes $E0-$FF)
+        eor #$40        ; $60-$7F -> $20-$3F, y el EOR de abajo -> $A0-$BF
+@c0:    eor #$80        ; sc $40-$5F -> PETSCII $C0-$DF
+        cmp #$DE        ; [BW] pi (sc $5E) se lee como $FF, CHR$(255),
+        bne @r          ; como en el C64
+        lda #$FF
         rts
 @a40:   adc #$40        ; (C=0)
         rts
@@ -525,8 +535,10 @@ KGETIN: lda KDFLTN
         pha             ; preservar X e Y: INLIN del BASIC depende de ello
         tya
         pha
+        lda #$00        ; [BW] bufer vacio: A=0 (cola comun, ahorra 3 bytes)
+        sta KTMP3
         ldx KNDX
-        beq @empty
+        beq @fin
         sei
         lda KBUF
         sta KTMP3
@@ -538,17 +550,11 @@ KGETIN: lda KDFLTN
         bcc @sh
         dec KNDX
         cli
-        pla
+@fin:   pla
         tay
         pla
         tax
-        lda KTMP3       ; A = caracter (Z=0 salvo char NUL)
-        rts
-@empty: pla
-        tay
-        pla
-        tax
-        lda #$00
+        lda KTMP3       ; A = caracter (Z=0 salvo char NUL; 0 si vacio)
         rts
 
 ; X = indice 0-63 -> A = PETSCII segun modificadores (preserva Y).
@@ -892,11 +898,10 @@ KCHRIN: lda KDFLTN
 @ctl:   jsr KCHROUT     ; codigos de control: color/inverso/caso aplican
         jmp @bucle
 @jfin:  jmp @fin
-@alta:  cmp #$C1
-        bcc @ctl        ; $80-$C0 (color/inverso/caso altos) via KCHROUT
-        cmp #$DB
-        bcs @bucle
-        jmp @imp        ; $C1-$DA: mayuscula/grafico shifted, imprimir tal cual
+@alta:  cmp #$C0
+        bcc @ctl        ; $80-$BF (color/inverso/caso altos) via KCHROUT
+        jmp @imp        ; $C0-$FF: grafico shifted o C=, imprimir tal cual
+                        ; [BW] antes se descartaba $DB-$FF (C=+*, SHIFT+- ...)
 @imp:   jsr KCUROFF
         jsr KCHROUT     ; imprimir (sobrescribe en el cursor)
         jmp @bucle
@@ -1016,8 +1021,8 @@ KEYTABS:
         .byte '%','R'+$80,'D'+$80,'&','C'+$80,'F'+$80,'T'+$80,'X'+$80
         .byte $27,'Y'+$80,'G'+$80,'(','B'+$80,'H'+$80,'U'+$80,'V'+$80
         .byte ')','I'+$80,'J'+$80,'0','M'+$80,'K'+$80,'O'+$80,'N'+$80
-        .byte '+','P'+$80,'L'+$80,'-','>','[','@','<'
-        .byte $5C,'*',']',$93,$00,'=',$5E,'?'  ; shift+HOME = CLR
+        .byte $DB,'P'+$80,'L'+$80,$DD,'>','[',$BA,'<'  ; [BW] graficos de + - @
+        .byte $A9,$C0,']',$93,$00,'=',$DE,'?'  ; shift+HOME = CLR; [BW] libra * pi
         .byte '!',$5F,$00,'"',' ',$00,'Q'+$80,$83  ; shift+2=comillas; shift+RUN/STOP=LOAD+RUN
 
 ; tabla CTRL. CTRL+1..8 colores, +9/0 inverso, CTRL+letra = codigo de
@@ -1036,7 +1041,7 @@ KEYTABT:
         .byte $90,$00,$00,$05,$00,$00,$11,$00  ; 1 <- CTRL 2 SPC C= Q STOP
 
 ; tabla C= (Commodore). C=+letra = grafico izquierdo (PETSCII $A1..$BF),
-; C=+1..8 = colores claros, y los simbolos @ + libra emiten su grafico.
+; C=+1..8 = colores claros, y los simbolos @ + - * libra emiten su grafico.
 ; El resto no emite nada. Fuente: comportamiento publico (sta.c64.org).
 KEYTABC:
         .byte $00,$00,$00,$00,$00,$00,$00,$00  ; DEL RET csrLR F7 F1 F3 F5 csrUD
@@ -1044,8 +1049,8 @@ KEYTABC:
         .byte $98,$B2,$AC,$99,$BC,$BB,$A3,$BD  ; 5 R D 6 C F T X
         .byte $9A,$B7,$A5,$9B,$BF,$B4,$B8,$BE  ; 7 Y G 8 B H U V
         .byte $00,$A2,$B5,$00,$A7,$A1,$B9,$AA  ; 9 I J 0 M K O N
-        .byte $A6,$AF,$B6,$00,$00,$00,$A4,$00  ; + P L - . : @ ,
-        .byte $A8,$00,$00,$00,$00,$00,$00,$00  ; libra * ; HOME - = flecha /
+        .byte $A6,$AF,$B6,$DC,$00,$00,$A4,$00  ; + P L - . : @ ,  [BW] C=+-
+        .byte $A8,$DF,$00,$00,$00,$00,$00,$00  ; libra * ; HOME - = flecha /  [BW] C=+*
         .byte $81,$00,$00,$95,$00,$00,$AB,$00  ; 1 <- CTRL 2 SPC C= Q STOP
 
 ; SHIFT+RUN/STOP: mete "LOAD" + CR + "RUN" + CR en el bufer de teclado,
@@ -2177,10 +2182,17 @@ BLOAD:  jsr BPARSE
         jsr $FFD5       ; LOAD via vector ILOAD (interceptable)
         bcc @lok
         jmp KIOERR      ; error de E/S
-@lok:   ; si SA=0 (programa BASIC), fijar VARTAB=fin y reenlazar
+@lok:   ; si SA=0 (programa BASIC), fijar VARTAB=fin y reenlazar.
+        ; [BW] En modo directo se hace con cualquier secundaria: LOAD"X",8,1
+        ; deja tambien 45/46 al final de lo cargado (comportamiento del C64
+        ; documentado; el autoarranque de VICE teclea LOAD"*",8,1). Con SA<>0
+        ; en modo programa no se toca nada (LOAD de codigo maquina).
         lda KSA
-        bne @lret
-        stx VARTAB      ; X/Y = fin+1 devuelto por KLOAD
+        beq @bas
+        lda CURLIN+1
+        cmp #$FF
+        bne @lret       ; programa y SA<>0: volver sin tocar punteros
+@bas:   stx VARTAB      ; X/Y = fin+1 devuelto por KLOAD
         sty VARTAB+1
         ; Guarda: si la carga relocalizada dejo menos de 2 bytes (longitud =
         ; VARTAB-TXTTAB < 2), el area de programa puede no tener un terminador
@@ -4150,6 +4162,15 @@ KRTIX:  pla
         tax
         pla
         rti
+
+; [BW] Bloque de identificacion de la ROM del KERNAL, en una posicion fija
+; (formato estable, README "Identifying the ROM"): en $E1C0 (desplazamiento
+; $01C0 del fichero) "PKRN" y la version terminada en NUL (PB_VERSION, en
+; version.s). Es el final del hueco que deja la continuacion del BASIC; el
+; build aborta si esta crece hasta aqui (SOLAPE en c64_build.py).
+.org $E1C0
+KROMID: .byte "PKRN", PB_VERSION, 0
+.assert * <= $E1DE, error, "KROMID: la version no cabe antes de $E1DE"
 
 .org $E1DE
 KIOM9:  .byte "ILLEGAL DEVICE NUMBER",0
