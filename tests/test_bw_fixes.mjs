@@ -159,6 +159,18 @@ test('#2 RUN/STOP still breaks a running program', () => {
   return [ok && /BREAK IN 10/.test(t), t];
 });
 
+// ---------------- upstream #4: ID blocks at fixed offsets ----------------
+// "PBAS" at $BFF0 (offset $1FF0 of basic_c64.bin) and "PKRN" at $E1C0
+// (offset $01C0 of kernal_c64.bin), each followed by a NUL-terminated ASCII
+// version (README, "Identifying the ROM").
+for (const [name, base, id] of [['BASIC', 0xBFF0, 'PBAS'], ['KERNAL', 0xE1C0, 'PKRN']])
+  test(`#4 ${name} ID block "${id}" + version at $${base.toString(16).toUpperCase()}`, () => {
+    let s = '';
+    for (let a = base; a < base + 32; a++) { const b = m.peek(a); if (!b) break; s += String.fromCharCode(b); }
+    const v = s.slice(4);
+    return [s.startsWith(id) && /^[\x21-\x7E]{1,11}$/.test(v) && m.peek(base + s.length) === 0, JSON.stringify(s)];
+  });
+
 // ---------------- general regressions ----------------
 const progs = [
   ['FOR/NEXT with STEP', '10 FOR I=10 TO 1 STEP -3: PRINT I;: NEXT: PRINT', ' 10  7  4  1'],

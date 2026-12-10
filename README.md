@@ -158,6 +158,22 @@ The tests read `build/`, so run `./build.sh` before testing. Some tests
 cycle budget: if one fails inside a batch, run it alone before assuming a
 regression.
 
+## Identifying the ROM
+
+Each ROM carries an ID block at a fixed offset, so emulators can recognise
+any release with one entry per ROM and read its version. The format is
+stable:
+
+| File | Offset | C64 address | Bytes |
+| --- | --- | --- | --- |
+| `bin/basic_c64.bin` | `$1FF0` | `$BFF0` | `PBAS`, then the version, then `$00` |
+| `bin/kernal_c64.bin` | `$01C0` | `$E1C0` | `PKRN`, then the version, then `$00` |
+
+The first 3 bytes differ between the two ROMs. The version is printable
+ASCII, at most 11 characters (the BASIC block is the last 16 bytes of the
+ROM), and is set in `src/version.s` (`PB_VERSION`). No code reads or calls
+these bytes. `bin/chargen.bin` has no block.
+
 ## Architecture and provenance
 
 - **BASIC** (`$A000-$BFFF`, with its tail at `$E000`): mechanically

@@ -89,3 +89,11 @@ Changes in this fork
   * Upstream issue #2 ($DC00 after STOP) is fixed by the STOP rewrite
     above (STOP reads $91 and no longer writes CIA1 port A);
     tests/test_bw_fixes.mjs now checks it with the issue's own program.
+  * ID blocks at fixed offsets so emulators can recognise every release:
+    "PBAS" + version + NUL at $BFF0 (offset $1FF0 of basic_c64.bin) and
+    "PKRN" + version + NUL at $E1C0 (offset $01C0 of kernal_c64.bin). The
+    version is PB_VERSION in src/version.s; README, "Identifying the ROM".
+    To make room, BASIC's FACAY/INIADR moved from the end of $A000-$BFFF to
+    the end of its $E000 tail, and LASTWR's 100-byte temporary stack (only
+    used by the RAM build of the source) was dropped. Upstream issue #4.
+    (src/version.s, src/rom.s, src/translate.py, src/kernal.s: KROMID, build.sh)

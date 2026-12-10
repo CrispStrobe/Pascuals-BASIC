@@ -4158,6 +4158,15 @@ KRTIX:  pla
         pla
         rti
 
+; [BW] Bloque de identificacion de la ROM del KERNAL, en una posicion fija
+; (formato estable, README "Identifying the ROM"): en $E1C0 (desplazamiento
+; $01C0 del fichero) "PKRN" y la version terminada en NUL (PB_VERSION, en
+; version.s). Es el final del hueco que deja la continuacion del BASIC; el
+; build aborta si esta crece hasta aqui (SOLAPE en c64_build.py).
+.org $E1C0
+KROMID: .byte "PKRN", PB_VERSION, 0
+.assert * <= $E1DE, error, "KROMID: la version no cabe antes de $E1DE"
+
 .org $E1DE
 KIOM9:  .byte "ILLEGAL DEVICE NUMBER",0
 KVMSG:  .byte "VERIFY",0
