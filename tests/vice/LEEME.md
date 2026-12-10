@@ -13,9 +13,12 @@ propietaria.
 `dos1541_libre.bin` es la ROM libre de la 1541 del proyecto hermano
 [Pascual_DOS-1541](https://github.com/Pascual-Candel-Palazon/Pascual_DOS-1541)
 (mismo autor, licencia MIT), copiada tal cual para que la prueba no dependa de
-la red. SHA-256:
+la red. Es el `dos.bin` de la rama `bw/vc64-compat` de la copia
+[CrispStrobe/Pascual_DOS-1541](https://github.com/CrispStrobe/Pascual_DOS-1541)
+(upstream a320395 mas: VIA2 configurada en el arranque y entrada de reset en
+$EAA0, para VirtualC64; bloque de identificacion "PDOS" en $FFE0). SHA-256:
 
-    3f7375859e47b1f665fb83c6b881febe3e896219b03b5e05c25b695fa5ab22d8
+    2d266ab1fd5367a1313e1a132a9a1c7c125de9b48563924d3038c3824dd6c113
 
 Se puede probar con otra ROM de unidad con `DOS1541_ROM=<fichero>`, y con
 otras ROMs del C64 con `PB_BIN=<carpeta>` (kernal_c64.bin, basic_c64.bin,
