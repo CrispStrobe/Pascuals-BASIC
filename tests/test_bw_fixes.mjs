@@ -209,6 +209,58 @@ test('LIST shows pi typed inside quotes as pi', () => {
   return [ok, row.slice(40, 60).map(v => v.toString(16)).join(' ')];
 });
 
+// ---------------- BASIC RAM vectors $0300-$030B ----------------
+// IERROR IMAIN ICRNCH IQPLOP IGONE IEVAL: BASIC enters each routine through
+// its vector, so a wedge that counts its calls and jumps on to the old value
+// sees every one of them, and BASIC keeps working.
+test('BASIC vectors $0300-$030B: all six can be wedged and chained', () => {
+  const W = 0xC000, CNT = 0xC0F0, OLD = 0xC0E0;
+  for (let k = 0; k < 6; k++) {
+    const h = W + 16 * k;
+    // PHP PHA INC CNT+k PLA PLP JMP (OLD+2k)
+    [0x08, 0x48, 0xEE, (CNT + k) & 255, (CNT + k) >> 8, 0x68, 0x28, 0x6C, (OLD + 2 * k) & 255, (OLD + 2 * k) >> 8]
+      .forEach((b, i) => m.M._bw_mem_write(m.h, h + i, b));
+    m.M._bw_mem_write(m.h, CNT + k, 0);
+    m.M._bw_mem_write(m.h, OLD + 2 * k, m.peek(0x0300 + 2 * k));
+    m.M._bw_mem_write(m.h, OLD + 2 * k + 1, m.peek(0x0301 + 2 * k));
+  }
+  const saved = [...Array(12)].map((_, i) => m.peek(0x0300 + i));
+  for (let k = 0; k < 6; k++) { m.M._bw_mem_write(m.h, 0x0300 + 2 * k, (W + 16 * k) & 255); m.M._bw_mem_write(m.h, 0x0301 + 2 * k, (W + 16 * k) >> 8); }
+  const out = m.run('10 PRINT "V";1+2\n20 LIST 10');
+  m.clear(); m.type('PRINT 1/0\r'); m.waitReady();
+  const err = m.text().split('\n').filter(r => r.trim()).join(' | ');
+  const n = [...Array(6)].map((_, k) => m.peek(CNT + k));
+  saved.forEach((b, i) => m.M._bw_mem_write(m.h, 0x0300 + i, b));
+  const inRom = saved.every((b, i) => i % 2 === 0 || b >= 0xA0);
+  return [n.every(c => c > 0) && /V 3/.test(out) && /10 PRINT "V";1\+2/.test(out) && /DIVISION BY ZERO/.test(err) && inRom,
+    `calls ${n.join(' ')} | ${out.replace(/\n/g, ' | ')} | ${err}`];
+});
+
+// ---------------- maths after the constants moved ----------------
+// The 5-byte constants of LOG/SQR/EXP/FOUT live in free gaps now and the
+// documented entry points ($B1BF AYINT, $B391 GIVAYF, $B867 FADD, $BA28
+// FMULT, $BB0F FDIV, $BBA2 MOVFM, $BBD4 MOVMF, $BC5B FCOMP) are trampolines.
+// Expected text: the original ROMs on the same core.
+test('maths: LOG SQR EXP SIN COS TAN ATN and number output', () => {
+  const out = m.run(`10 PRINT LOG(2);SQR(2);EXP(1);LOG(10)
+20 PRINT 1E9;123456789;999999999;99999999.9;1E10
+30 PRINT .5+.5;INT(2.5);-1/2;SQR(.5);2^.5
+40 PRINT SIN(1);COS(1);TAN(1);ATN(1);EXP(-1)
+50 PRINT 1/3;100000;12345.678;-0.001;3E-5;-32768;INT(-32768.5)`);
+  const want = ' .693147181  1.41421356  2.71828183  2.3\n0258509\n 1E+09  123456789  999999999  99999999.9\n  1E+10\n 1  2 -.5  .707106781  1.41421356\n .841470985  .540302306  1.55740772  .78\n5398163  .367879441\n .333333333  100000  12345.678 -1E-03  3\nE-05 -32768 -32769\nREADY.';
+  return [out === want, out];
+});
+test('documented maths entry points called by SYS', () => {
+  // GIVAYF ($B391) with A/Y = 0/100 -> FAC; MOVMF ($BBD4) -> $C100;
+  // MOVFM ($BBA2) from $C100; FMULT ($BA28) by the copy -> 10000; AYINT ($B1BF)
+  const code = [0xA9, 0, 0xA0, 100, 0x20, 0x91, 0xB3, 0xA2, 0x00, 0xA0, 0xC1, 0x20, 0xD4, 0xBB,
+    0xA9, 0x00, 0xA0, 0xC1, 0x20, 0xA2, 0xBB, 0xA9, 0x00, 0xA0, 0xC1, 0x20, 0x28, 0xBA, 0x20, 0xBF, 0xB1,
+    0xA5, 0x64, 0x8D, 0x10, 0xC1, 0xA5, 0x65, 0x8D, 0x11, 0xC1, 0x60];
+  code.forEach((b, i) => m.M._bw_mem_write(m.h, 0xC000 + i, b));
+  const out = m.run('10 SYS 49152: PRINT PEEK(49424)*256+PEEK(49425)');
+  return [/^ 10000$/m.test(out), out];
+});
+
 // ---------------- general regressions ----------------
 const progs = [
   ['FOR/NEXT with STEP', '10 FOR I=10 TO 1 STEP -3: PRINT I;: NEXT: PRINT', ' 10  7  4  1'],

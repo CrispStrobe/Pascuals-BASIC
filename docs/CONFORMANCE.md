@@ -6,7 +6,7 @@ Each scenario calls a documented KERNAL jump-table entry, BASIC ROM entry point 
 
 Verdict per entry: **pass** = every compared output matches in every scenario, **fail** = none matches (or, for a BASIC routine, it is not at its documented address), **partial** otherwise. Score: pass = 1, partial = 0.5, fail = 0. A scenario marked *not testable* is still run and its outcome listed, but it is not scored (the reason is given); an entry with only such scenarios is not scored.
 
-**Score: 45 / 60 (75.0%): 44 pass, 2 partial, 14 fail; 2 not testable (not scored).**
+**Score: 53.5 / 60 (89.2%): 53 pass, 1 partial, 6 fail; 2 not testable (not scored).**
 
 | Entry | Address | Result | Matching checks | Differences |
 |---|---|---|---|---|
@@ -53,25 +53,25 @@ Verdict per entry: **pass** = every compared output matches in every scenario, *
 | KERNAL RAM vectors $0314-$0333 (chaining) | $0326 | pass | 6/6 |  |
 | Warm start (RUN/STOP+RESTORE) | $FE47 | pass | 8/8 |  |
 | Warm start (BRK) | $FE66 | pass | 8/8 |  |
-| LINPRT | $BDCD | fail | 0/1 | not at the documented address; the routine at $BC0D in this build behaves the same. 12345: screen RAM $0400-$07E7 |
-| GIVAYF | $B391 | fail | 0/2 | not at the documented address; the routine at $B1A9 in this build behaves the same. -2: FAC1 exponent+mantissa $61-$65; -2: FAC1 sign $66 bit 7 |
-| AYINT | $B1BF | fail | 0/1 | not at the documented address; the routine at $AFD6 in this build behaves the same. -1234.0: $64-$65 |
-| QINT | $BC9B | fail | 0/1 | not at the documented address; the routine at $BADB in this build behaves the same. 1234.0: $62-$65 |
-| INT | $BCCC | fail | 1/2 | not at the documented address; the routine at $BB0C in this build behaves the same. -3.75: FAC1 exponent+mantissa $61-$65 |
-| MOVFM | $BBA2 | fail | 1/2 | not at the documented address; the routine at $B9E2 in this build behaves the same. 1.5 from $C900: FAC1 exponent+mantissa $61-$65 |
-| MOVMF | $BBD4 | fail | 0/1 | not at the documented address; the routine at $BA14 in this build behaves the same. 1234.0 to $C900: packed result |
-| FADD | $B867 | fail | 1/2 | not at the documented address; the routine at $B6A7 in this build behaves the same. 2.25 + 1.5: FAC1 exponent+mantissa $61-$65 |
-| FSUB | $B850 | fail | 1/2 | not at the documented address; the routine at $B667 in this build behaves the same. 2.25 - 1.5: FAC1 exponent+mantissa $61-$65 |
-| FMULT | $BA28 | fail | 1/2 | not at the documented address; the routine at $B868 in this build behaves the same. 2.25 * -1.5: FAC1 exponent+mantissa $61-$65 |
-| FDIV | $BB0F | fail | 1/2 | not at the documented address; the routine at $B94F in this build behaves the same. 2.25 / 1.5: FAC1 exponent+mantissa $61-$65 |
-| FCOMP | $BC5B | fail | 0/1 | not at the documented address; the routine at $BA9B in this build behaves the same. 1.5 vs 2.25: A |
-| FOUT | $BDDD | fail | 0/2 | not at the documented address; the routine at $BC1F in this build behaves the same. -1234.5: A/Y pointer; -1234.5: string |
+| LINPRT | $BDCD | fail | 0/1 | not at the documented address; the routine at $BC29 in this build behaves the same. 12345: screen RAM $0400-$07E7 |
+| GIVAYF | $B391 | pass | 2/2 |  |
+| AYINT | $B1BF | pass | 1/1 |  |
+| QINT | $BC9B | fail | 0/1 | not at the documented address; the routine at $BAEF in this build behaves the same. 1234.0: $62-$65 |
+| INT | $BCCC | fail | 1/2 | not at the documented address; the routine at $BB23 in this build behaves the same. -3.75: FAC1 exponent+mantissa $61-$65 |
+| MOVFM | $BBA2 | pass | 2/2 |  |
+| MOVMF | $BBD4 | pass | 1/1 |  |
+| FADD | $B867 | pass | 2/2 |  |
+| FSUB | $B850 | fail | 1/2 | not at the documented address; the routine at $B686 in this build behaves the same. 2.25 - 1.5: FAC1 exponent+mantissa $61-$65 |
+| FMULT | $BA28 | pass | 2/2 |  |
+| FDIV | $BB0F | pass | 2/2 |  |
+| FCOMP | $BC5B | pass | 1/1 |  |
+| FOUT | $BDDD | fail | 0/2 | not at the documented address; the routine at $BC3B in this build behaves the same. -1234.5: A/Y pointer; -1234.5: string |
 | ADRAY1 vector ($0003) | $0003 | pass | 2/2 |  |
 | ADRAY2 vector ($0005) | $0005 | pass | 2/2 |  |
 | USR vector ($0310) | $0310 | pass | 3/3 |  |
 | CHRGET ($0073) | $0073 | pass | 4/4 |  |
 | BASIC RAM vectors $0300-$030B (defaults) | $0300 | fail | 0/6 | power-on values: IERROR $0300; power-on values: IMAIN $0302; power-on values: ICRNCH $0304; power-on values: IQPLOP $0306; +2 more |
-| BASIC RAM vectors $0300-$030B (chaining) | $0300 | partial | 1/8 | all six wedged and chained: IERROR hook entered; all six wedged and chained: IMAIN hook entered; all six wedged and chained: ICRNCH hook entered; all six wedged and chained: IQPLOP hook entered; +3 more |
+| BASIC RAM vectors $0300-$030B (chaining) | $0300 | pass | 8/8 |  |
 
 ## Not exercised
 
@@ -317,81 +317,64 @@ Verdict per entry: **pass** = every compared output matches in every scenario, *
 
 - **12345**: differs. Compared: Mapping: LINPRT ($BDCD) prints the unsigned integer A (high) / X (low) in decimal (used by LIST for line numbers). Compared: screen.
   - screen RAM $0400-$07E7: row 0: real "12345" / open ""
-  - this build's LINPRT at $BC0D: all compared outputs match
+  - this build's LINPRT at $BC29: all compared outputs match
 
-### GIVAYF ($B391): fail
+### GIVAYF ($B391): pass
 
-- **-2**: differs. Compared: Mapping: $B391 converts the signed 16-bit integer A (high) / Y (low) into FAC1. Mapping: FAC1 is at $61 (exponent), $62-$65 (mantissa), $66 (sign, bit 7). Compared: FAC1.
-  - FAC1 exponent+mantissa $61-$65: real $82 $80 $00 $00 $00 / open $90 $00 $00 $C0 $00
-  - FAC1 sign $66 bit 7: real $80 / open $00
-  - this build's GIVAYF at $B1A9: all compared outputs match
+- **-2**: same. Compared: Mapping: $B391 converts the signed 16-bit integer A (high) / Y (low) into FAC1. Mapping: FAC1 is at $61 (exponent), $62-$65 (mantissa), $66 (sign, bit 7). Compared: FAC1.
 
-### AYINT ($B1BF): fail
+### AYINT ($B1BF): pass
 
-- **-1234.0**: differs. Compared: Mapping: AYINT ($B1BF) converts FAC1 to a signed integer in $64 (high) / $65 (low). Compared: $64-$65.
-  - $64-$65: real $FB $2E / open $19 $00
-  - this build's AYINT at $AFD6: all compared outputs match
+- **-1234.0**: same. Compared: Mapping: AYINT ($B1BF) converts FAC1 to a signed integer in $64 (high) / $65 (low). Compared: $64-$65.
 
 ### QINT ($BC9B): fail
 
 - **1234.0**: differs. Compared: Mapping: QINT ($BC9B) converts FAC1 to a 4-byte signed integer in $62-$65 (high byte first). Compared: $62-$65.
   - $62-$65: real $00 $00 $04 $D2 / open $FF $FF $FF $FF
-  - this build's QINT at $BADB: all compared outputs match
+  - this build's QINT at $BAEF: all compared outputs match
 
 ### INT ($BCCC): fail
 
 - **-3.75**: differs. Compared: Mapping: INT ($BCCC) replaces FAC1 by the greatest integer not above it. Mapping: FAC1 is at $61 (exponent), $62-$65 (mantissa), $66 (sign, bit 7). Compared: FAC1.
-  - FAC1 exponent+mantissa $61-$65: real $83 $80 $00 $00 $00 / open $82 $EA $94 $D6 $5D
-  - this build's INT at $BB0C: all compared outputs match
+  - FAC1 exponent+mantissa $61-$65: real $83 $80 $00 $00 $00 / open $82 $FF $FF $FF $FF
+  - this build's INT at $BB23: all compared outputs match
 
-### MOVFM ($BBA2): fail
+### MOVFM ($BBA2): pass
 
-- **1.5 from $C900**: differs. Compared: Mapping: MOVFM ($BBA2) loads FAC1 from the 5-byte packed number at A (low) / Y (high). Mapping: FAC1 is at $61 (exponent), $62-$65 (mantissa), $66 (sign, bit 7). Compared: FAC1.
-  - FAC1 exponent+mantissa $61-$65: real $81 $C0 $00 $00 $00 / open $90 $00 $00 $C0 $00
-  - this build's MOVFM at $B9E2: all compared outputs match
+- **1.5 from $C900**: same. Compared: Mapping: MOVFM ($BBA2) loads FAC1 from the 5-byte packed number at A (low) / Y (high). Mapping: FAC1 is at $61 (exponent), $62-$65 (mantissa), $66 (sign, bit 7). Compared: FAC1.
 
-### MOVMF ($BBD4): fail
+### MOVMF ($BBD4): pass
 
-- **1234.0 to $C900**: differs. Compared: Mapping: MOVMF ($BBD4) stores FAC1, rounded and packed, at X (low) / Y (high). Compared: the 5 bytes stored.
-  - packed result: real $8B $1A $40 $00 $00 / open $00 $00 $00 $00 $00
-  - this build's MOVMF at $BA14: all compared outputs match
+- **1234.0 to $C900**: same. Compared: Mapping: MOVMF ($BBD4) stores FAC1, rounded and packed, at X (low) / Y (high). Compared: the 5 bytes stored.
 
-### FADD ($B867): fail
+### FADD ($B867): pass
 
-- **2.25 + 1.5**: differs. Compared: Mapping: FADD ($B867) combines FAC1 with the packed number at A (low) / Y (high): FAC1 = memory + FAC1. Mapping: FAC1 is at $61 (exponent), $62-$65 (mantissa), $66 (sign, bit 7). Compared: FAC1.
-  - FAC1 exponent+mantissa $61-$65: real $82 $F0 $00 $00 $00 / open $82 $D8 $00 $00 $00
-  - this build's FADD at $B6A7: all compared outputs match
+- **2.25 + 1.5**: same. Compared: Mapping: FADD ($B867) combines FAC1 with the packed number at A (low) / Y (high): FAC1 = memory + FAC1. Mapping: FAC1 is at $61 (exponent), $62-$65 (mantissa), $66 (sign, bit 7). Compared: FAC1.
 
 ### FSUB ($B850): fail
 
 - **2.25 - 1.5**: differs. Compared: Mapping: FSUB ($B850) combines FAC1 with the packed number at A (low) / Y (high): FAC1 = memory - FAC1. Mapping: FAC1 is at $61 (exponent), $62-$65 (mantissa), $66 (sign, bit 7). Compared: FAC1.
-  - FAC1 exponent+mantissa $61-$65: real $80 $C0 $00 $00 $00 / open $86 $A6 $00 $4D $A0
-  - this build's FSUB at $B667: all compared outputs match
+  - FAC1 exponent+mantissa $61-$65: real $80 $C0 $00 $00 $00 / open $0A $C7 $A1 $19 $00
+  - this build's FSUB at $B686: all compared outputs match
 
-### FMULT ($BA28): fail
+### FMULT ($BA28): pass
 
-- **2.25 * -1.5**: differs. Compared: Mapping: FMULT ($BA28) combines FAC1 with the packed number at A (low) / Y (high): FAC1 = memory * FAC1. Mapping: FAC1 is at $61 (exponent), $62-$65 (mantissa), $66 (sign, bit 7). Compared: FAC1.
-  - FAC1 exponent+mantissa $61-$65: real $82 $D8 $00 $00 $00 / open $81 $C0 $00 $00 $00
-  - this build's FMULT at $B868: all compared outputs match
+- **2.25 * -1.5**: same. Compared: Mapping: FMULT ($BA28) combines FAC1 with the packed number at A (low) / Y (high): FAC1 = memory * FAC1. Mapping: FAC1 is at $61 (exponent), $62-$65 (mantissa), $66 (sign, bit 7). Compared: FAC1.
 
-### FDIV ($BB0F): fail
+### FDIV ($BB0F): pass
 
-- **2.25 / 1.5**: differs. Compared: Mapping: FDIV ($BB0F) combines FAC1 with the packed number at A (low) / Y (high): FAC1 = memory / FAC1. Mapping: FAC1 is at $61 (exponent), $62-$65 (mantissa), $66 (sign, bit 7). Compared: FAC1.
-  - FAC1 exponent+mantissa $61-$65: real $81 $C0 $00 $00 $00 / open $0A $C7 $A1 $19 $00
-  - this build's FDIV at $B94F: all compared outputs match
+- **2.25 / 1.5**: same. Compared: Mapping: FDIV ($BB0F) combines FAC1 with the packed number at A (low) / Y (high): FAC1 = memory / FAC1. Mapping: FAC1 is at $61 (exponent), $62-$65 (mantissa), $66 (sign, bit 7). Compared: FAC1.
 
-### FCOMP ($BC5B): fail
+### FCOMP ($BC5B): pass
 
-- **1.5 vs 2.25**: differs. Compared: Mapping: FCOMP ($BC5B) compares FAC1 with the packed number at A/Y: A = 0 equal, 1 FAC1 greater, $FF FAC1 smaller. Compared: A.
-  - A: real $FF / open $00
-  - this build's FCOMP at $BA9B: all compared outputs match
+- **1.5 vs 2.25**: same. Compared: Mapping: FCOMP ($BC5B) compares FAC1 with the packed number at A/Y: A = 0 equal, 1 FAC1 greater, $FF FAC1 smaller. Compared: A.
 
 ### FOUT ($BDDD): fail
 
 - **-1234.5**: differs. Compared: Mapping: FOUT ($BDDD) converts FAC1 to a zero-terminated ASCII string starting at $0100 and returns its address in A (low) / Y (high). Compared: A/Y and the string.
-  - A/Y pointer: real $0100 / open $0054
-  - string: real "-1234.5" / open "L"
-  - this build's FOUT at $BC1F: all compared outputs match
+  - A/Y pointer: real $0100 / open $0011
+  - string: real "-1234.5" / open ""
+  - this build's FOUT at $BC3B: all compared outputs match
 
 ### ADRAY1 vector ($0003) ($0003): pass
 
@@ -412,20 +395,13 @@ Verdict per entry: **pass** = every compared output matches in every scenario, *
 ### BASIC RAM vectors $0300-$030B (defaults) ($0300): fail
 
 - **power-on values**: differs. Compared: Mapping lists the default contents of the BASIC vectors $0300-$030B (IERROR $E38B, IMAIN $A483, ICRNCH $A57C, IQPLOP $A71A, IGONE $A7E4, IEVAL $AE86). Programs that wedge BASIC read and chain them; some jump to the documented targets directly. Compared: each value after power-on.
-  - IERROR $0300: real $E38B / open $0000
-  - IMAIN $0302: real $A483 / open $0000
-  - ICRNCH $0304: real $A57C / open $0000
-  - IQPLOP $0306: real $A71A / open $0000
-  - IGONE $0308: real $A7E4 / open $0000
-  - IEVAL $030A: real $AE86 / open $0000
+  - IERROR $0300: real $E38B / open $A28A
+  - IMAIN $0302: real $A483 / open $A2C2
+  - ICRNCH $0304: real $A57C / open $A3C8
+  - IQPLOP $0306: real $A71A / open $A566
+  - IGONE $0308: real $A7E4 / open $A62F
+  - IEVAL $030A: real $AE86 / open $ACC7
 
-### BASIC RAM vectors $0300-$030B (chaining) ($0300): partial
+### BASIC RAM vectors $0300-$030B (chaining) ($0300): pass
 
-- **all six wedged and chained**: differs. Compared: Mapping: BASIC goes through IERROR (error/ready, X = error number), IMAIN (main loop), ICRNCH (tokenise a line), IQPLOP (LIST a token), IGONE (execute a statement) and IEVAL (evaluate a term). A wedge saving the old values and jumping on must be entered for each and BASIC must still work. Compared: each hook entered, the error number seen by IERROR for PRINT 1/0 (20, division by zero), and the screen.
-  - IERROR hook entered: real yes / open no
-  - IMAIN hook entered: real yes / open no
-  - ICRNCH hook entered: real yes / open no
-  - IQPLOP hook entered: real yes / open no
-  - IGONE hook entered: real yes / open no
-  - IEVAL hook entered: real yes / open no
-  - error number seen by IERROR: real $14 / open $00
+- **all six wedged and chained**: same. Compared: Mapping: BASIC goes through IERROR (error/ready, X = error number), IMAIN (main loop), ICRNCH (tokenise a line), IQPLOP (LIST a token), IGONE (execute a statement) and IEVAL (evaluate a term). A wedge saving the old values and jumping on must be entered for each and BASIC must still work. Compared: each hook entered, the error number seen by IERROR for PRINT 1/0 (20, division by zero), and the screen.

@@ -1190,9 +1190,9 @@ KIRQ:   jsr KUDTIM
         jsr KSCNKEY
         ; --- parpadeo del cursor (solo si se espera entrada) ---
         lda KBLSW
-        beq @ack
+        beq KIRQACK
         dec KBLCNT
-        bne @ack
+        bne KIRQACK
         lda #20
         sta KBLCNT
         jsr KSETCP      ; puntero a la RAM de color de la linea del cursor
@@ -1208,16 +1208,23 @@ KIRQ:   jsr KUDTIM
         sta (KCPTR),Y
         lda #$01
         sta KBLON
-        bne @ack
+        bne KIRQACK
 @apag:  lda KGDCOL      ; apagar: restaurar el color guardado
         sta (KCPTR),Y
         lda #$00
         sta KBLON
-        jmp @ack        ; (entre aqui y $EA7E hay relleno: no caer por el)
+        jmp KIRQACK        ; (entre aqui y $EA7E hay relleno: no caer por el)
+; [BW] constante de BASIC (5 bytes, solo por su direccion), en hueco libre
+NEGHLF = *
+        .byte 128,128,0,0,0
+LOG2 = *
+        .byte 128,49,114,23,248
+LOGEB2 = *
+        .byte 129,56,170,59,41
 ; $EA7E: reconocer la interrupcion del CIA1 y salir. Los manejadores de
 ; raster que no quieren el trabajo del KERNAL terminan con JMP $EA7E.
 .org $EA7E
-@ack:   lda $DC0D
+KIRQACK:   lda $DC0D
 ; $EA81: salida canonica del IRQ (restaurar Y/X/A y RTI). Los programas
 ; que no quieren el trabajo del KERNAL salen por JMP $EA81.
 .org $EA81
@@ -3982,6 +3989,10 @@ ts_pau: dex
 
 
 
+; [BW] constante de BASIC (5 bytes, solo por su direccion), en hueco libre
+NZ0999 = *
+        .byte 155,62,188,31,253
+
 .org $FCE2
 
 ; ------------------------------------------------------------
@@ -4111,6 +4122,9 @@ KIOINIT:
         lda #$81        ; habilitar IRQ de timer A
         sta $DC0D
         jmp KIOEND      ; [BW] the rest lives in the free space before $FD99
+; [BW] constante de BASIC (5 bytes, solo por su direccion), en hueco libre
+NZMIL = *
+        .byte 158,110,107,40,0
 
 .org $FF48
 
@@ -4170,6 +4184,11 @@ KRTIX:  pla
 ; build aborta si esta crece hasta aqui (SOLAPE en c64_build.py).
 .org $E1C0
 KROMID: .byte "PKRN", PB_VERSION, 0
+; [BW] constante de BASIC (5 bytes, solo por su direccion), en hueco libre
+SQRHLF = *
+        .byte 128,53,4,243,52
+SQRTWO = *
+        .byte 129,53,4,243,52
 .assert * <= $E1DE, error, "KROMID: la version no cabe antes de $E1DE"
 
 .org $E1DE
@@ -4264,6 +4283,9 @@ wphi:   .byte >WS,>WM,>WL
         jmp KSCREEN     ; $FFED SCREEN
         jmp KPLOT       ; $FFF0 PLOT
         jmp KIOBASE     ; $FFF3 IOBASE
+; [BW] constante de BASIC (4 bytes, solo por su direccion), en hueco libre
+N32768 = *
+        .byte 144,128,0,0 ; -32768
 
 .org $FFFA
         .word KNMIENT   ; NMI
