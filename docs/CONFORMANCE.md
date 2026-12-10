@@ -6,7 +6,7 @@ Each scenario calls a documented KERNAL jump-table entry, BASIC ROM entry point 
 
 Verdict per entry: **pass** = every compared output matches in every scenario, **fail** = none matches (or, for a BASIC routine, it is not at its documented address), **partial** otherwise. Score: pass = 1, partial = 0.5, fail = 0. A scenario marked *not testable* is still run and its outcome listed, but it is not scored (the reason is given); an entry with only such scenarios is not scored.
 
-**Score: 53.5 / 60 (89.2%): 53 pass, 1 partial, 6 fail; 2 not testable (not scored).**
+**Score: 84 / 84 (100.0%): 84 pass, 0 partial, 0 fail; 2 not testable (not scored).**
 
 | Entry | Address | Result | Matching checks | Differences |
 |---|---|---|---|---|
@@ -31,14 +31,14 @@ Verdict per entry: **pass** = every compared output matches in every scenario, *
 | READST | $FFB7 | pass | 1/1 |  |
 | SETLFS | $FFBA | pass | 3/3 |  |
 | SETNAM | $FFBD | pass | 2/2 |  |
-| OPEN | $FFC0 | pass | 19/19 |  |
+| OPEN | $FFC0 | pass | 23/23 |  |
 | CLOSE | $FFC3 | pass | 4/4 |  |
 | CHKIN | $FFC6 | pass | 4/4 | serial device 4, absent: not testable (see below) |
-| CHKOUT | $FFC9 | pass | 10/10 |  |
+| CHKOUT | $FFC9 | pass | 14/14 |  |
 | CLRCHN | $FFCC | pass | 2/2 |  |
 | CHRIN | $FFCF | pass | 2/2 |  |
 | CHROUT | $FFD2 | pass | 45/45 |  |
-| LOAD | $FFD5 | pass | 18/18 |  |
+| LOAD | $FFD5 | pass | 26/26 |  |
 | SAVE | $FFD8 | pass | 10/10 |  |
 | SETTIM | $FFDB | pass | 1/1 |  |
 | RDTIM | $FFDE | pass | 3/3 |  |
@@ -49,29 +49,53 @@ Verdict per entry: **pass** = every compared output matches in every scenario, *
 | SCREEN | $FFED | pass | 2/2 |  |
 | PLOT | $FFF0 | pass | 6/6 |  |
 | IOBASE | $FFF3 | pass | 2/2 |  |
-| KERNAL RAM vectors $0314-$0333 (defaults) | $0314 | partial | 4/16 | power-on values: IOPEN $031A; power-on values: ICLOSE $031C; power-on values: ICHKIN $031E; power-on values: ICKOUT $0320; +8 more |
+| KERNAL RAM vectors $0314-$0333 (defaults) | $0314 | pass | 16/16 |  |
 | KERNAL RAM vectors $0314-$0333 (chaining) | $0326 | pass | 6/6 |  |
 | Warm start (RUN/STOP+RESTORE) | $FE47 | pass | 8/8 |  |
 | Warm start (BRK) | $FE66 | pass | 8/8 |  |
-| LINPRT | $BDCD | fail | 0/1 | not at the documented address; the routine at $BC29 in this build behaves the same. 12345: screen RAM $0400-$07E7 |
+| LINPRT | $BDCD | pass | 1/1 |  |
 | GIVAYF | $B391 | pass | 2/2 |  |
 | AYINT | $B1BF | pass | 1/1 |  |
-| QINT | $BC9B | fail | 0/1 | not at the documented address; the routine at $BAEF in this build behaves the same. 1234.0: $62-$65 |
-| INT | $BCCC | fail | 1/2 | not at the documented address; the routine at $BB23 in this build behaves the same. -3.75: FAC1 exponent+mantissa $61-$65 |
+| QINT | $BC9B | pass | 1/1 |  |
+| INT | $BCCC | pass | 2/2 |  |
 | MOVFM | $BBA2 | pass | 2/2 |  |
 | MOVMF | $BBD4 | pass | 1/1 |  |
 | FADD | $B867 | pass | 2/2 |  |
-| FSUB | $B850 | fail | 1/2 | not at the documented address; the routine at $B686 in this build behaves the same. 2.25 - 1.5: FAC1 exponent+mantissa $61-$65 |
+| FSUB | $B850 | pass | 2/2 |  |
 | FMULT | $BA28 | pass | 2/2 |  |
 | FDIV | $BB0F | pass | 2/2 |  |
 | FCOMP | $BC5B | pass | 1/1 |  |
-| FOUT | $BDDD | fail | 0/2 | not at the documented address; the routine at $BC3B in this build behaves the same. -1234.5: A/Y pointer; -1234.5: string |
+| FOUT | $BDDD | pass | 2/2 |  |
 | ADRAY1 vector ($0003) | $0003 | pass | 2/2 |  |
 | ADRAY2 vector ($0005) | $0005 | pass | 2/2 |  |
 | USR vector ($0310) | $0310 | pass | 3/3 |  |
 | CHRGET ($0073) | $0073 | pass | 4/4 |  |
-| BASIC RAM vectors $0300-$030B (defaults) | $0300 | fail | 0/6 | power-on values: IERROR $0300; power-on values: IMAIN $0302; power-on values: ICRNCH $0304; power-on values: IQPLOP $0306; +2 more |
-| BASIC RAM vectors $0300-$030B (chaining) | $0300 | pass | 8/8 |  |
+| BASIC RAM vectors $0300-$030B (defaults) | $0300 | pass | 6/6 |  |
+| BASIC RAM vectors $0300-$030B (chaining) | $0300 | pass | 10/10 |  |
+| default target of IBSOUT $F1CA (CHROUT) | $F1CA | pass | 6/6 |  |
+| default target of IGETIN $F13E (GETIN) | $F13E | pass | 2/2 |  |
+| default target of IBASIN $F157 (CHRIN) | $F157 | pass | 2/2 |  |
+| default target of IOPEN $F34A (OPEN) | $F34A | pass | 5/5 |  |
+| default target of ICLOSE $F291 (CLOSE) | $F291 | pass | 2/2 |  |
+| default target of ICHKIN $F20E (CHKIN) | $F20E | pass | 4/4 |  |
+| default target of ICKOUT $F250 (CHKOUT) | $F250 | pass | 4/4 |  |
+| default target of ICLRCH $F333 (CLRCHN) | $F333 | pass | 2/2 |  |
+| default target of ICLALL $F32F (CLALL) | $F32F | pass | 3/3 |  |
+| default target of ISTOP $F6ED (STOP) | $F6ED | pass | 2/2 |  |
+| default target of ILOAD $F4A5 (LOAD) | $F4A5 | pass | 3/3 |  |
+| default target of ISAVE $F5ED (SAVE) | $F5ED | pass | 3/3 |  |
+| BASIC start vectors $A000/$A002 | $A000 | pass | 2/2 |  |
+| BASIC warm start ($E37B) | $E37B | pass | 4/4 |  |
+| BASIC cold start ($E394) | $E394 | pass | 4/4 |  |
+| IERROR default target ($E38B) | $E38B | pass | 1/1 |  |
+| STROUT | $AB1E | pass | 1/1 |  |
+| FRMNUM | $AD8A | pass | 3/3 |  |
+| CHKCOM | $AEFD | pass | 2/2 |  |
+| GETBYT | $B79E | pass | 2/2 |  |
+| GETADR | $B7F7 | pass | 3/3 |  |
+| CONUPK | $BA8C | pass | 2/2 |  |
+| MOVFA | $BBFC | pass | 2/2 |  |
+| MOVAF | $BC0C | pass | 2/2 |  |
 
 ## Not exercised
 
@@ -80,6 +104,8 @@ Verdict per entry: **pass** = every compared output matches in every scenario, *
 | LOAD/SAVE/VERIFY data transfer (disk, tape) | No 1541 drive and no datasette are emulated in this harness; only the documented error/status behaviour with no device present (and the tape PRESS PLAY prompt) is compared. |
 | ACPTR/CIOUT/TKSA/SECOND with a device answering | Needs a serial-bus device; only the documented ST status with no device present is compared. |
 | RS-232 (device 2) paths of OPEN/CHKIN/CHKOUT/GETIN/READST | Not implemented by this KERNAL (see README) and not exercised. |
+| KERNAL error messages (SETMSG bit 6: "I/O ERROR #n") | Not implemented by this KERNAL (BASIC prints its own long messages); only the error number, carry and the default channels after an error are compared. |
+| Other BASIC ROM routines (e.g. PTRGET $B08B, FIN $BCF3, NEWSTT $A7AE, LOG/EXP/SQR, SIN/COS/TAN/ATN $E264-$E30E, RND $E097) | Not at their C64 addresses in this ROM (both ROMs are full; each documented entry here costs a JMP in ROM) and not exercised. The routines scored above are. |
 
 ## Scenarios
 
@@ -188,6 +214,7 @@ Verdict per entry: **pass** = every compared output matches in every scenario, *
 - **eleventh file**: same. Compared: Mapping: $98 = number of open files; $0259/$0263/$026D = tables of logical file, device and secondary address of the open files; KERNAL errors return carry set and the error number in A (1 too many files, 2 file open, 3 file not open, 5 device not present, 7 not output file, 8 missing file name, 9 illegal device number; PRG). At most ten files can be open. Compared: carry, A (error 1) and file count.
 - **device 8 with name, absent**: same. Compared: Mapping: $98 = number of open files; $0259/$0263/$026D = tables of logical file, device and secondary address of the open files; KERNAL errors return carry set and the error number in A (1 too many files, 2 file open, 3 file not open, 5 device not present, 7 not output file, 8 missing file name, 9 illegal device number; PRG). No serial device is attached (the bus lines are released). PRG/Mapping: the serial routines report errors in the status variable ST ($90); bit 7 = device not present, bit 1 = read timeout, bit 0 = write timeout. Compared: ST after the call, and that the call returns. Compared: carry, A, ST.
 - **serial device 4 without a name**: same. Compared: Mapping: $98 = number of open files; $0259/$0263/$026D = tables of logical file, device and secondary address of the open files; KERNAL errors return carry set and the error number in A (1 too many files, 2 file open, 3 file not open, 5 device not present, 7 not output file, 8 missing file name, 9 illegal device number; PRG). OPEN without a file name sends nothing on the serial bus, so it succeeds even with no device present (the device is first addressed by CHKIN/CHKOUT, which then reports error 5). Compared: carry, ST, file count and the secondary-address table entry.
+- **same logical file twice, channels redirected**: same. Compared: Mapping: a KERNAL I/O error (carry set, error number in A) also restores the default channels, as CLRCHN does ($99 = 0 keyboard, $9A = 3 screen). The input and output channels are first set to an open screen file. Compared: carry, A, $99, $9A.
 
 ### CLOSE ($FFC3): pass
 
@@ -210,6 +237,7 @@ Verdict per entry: **pass** = every compared output matches in every scenario, *
 - **screen file**: same. Compared: PRG: CHKOUT makes the file in X the output channel. Mapping: $9A = current output device. Compared: carry and $9A.
 - **keyboard file**: same. Compared: Mapping: $98 = number of open files; $0259/$0263/$026D = tables of logical file, device and secondary address of the open files; KERNAL errors return carry set and the error number in A (1 too many files, 2 file open, 3 file not open, 5 device not present, 7 not output file, 8 missing file name, 9 illegal device number; PRG). The keyboard (device 0) cannot be an output channel. Compared: carry, A (7).
 - **serial device 4, absent**: same. Compared: Mapping: $98 = number of open files; $0259/$0263/$026D = tables of logical file, device and secondary address of the open files; KERNAL errors return carry set and the error number in A (1 too many files, 2 file open, 3 file not open, 5 device not present, 7 not output file, 8 missing file name, 9 illegal device number; PRG). No serial device is attached (the bus lines are released). PRG/Mapping: the serial routines report errors in the status variable ST ($90); bit 7 = device not present, bit 1 = read timeout, bit 0 = write timeout. Compared: ST after the call, and that the call returns. Compared: carry, A (5), ST.
+- **file not open, channels redirected**: same. Compared: Mapping: a KERNAL I/O error (carry set, error number in A) also restores the default channels, as CLRCHN does ($99 = 0 keyboard, $9A = 3 screen). The input and output channels are first set to an open screen file. Compared: carry, A, $99, $9A.
 
 ### CLRCHN ($FFCC): pass
 
@@ -235,6 +263,8 @@ Verdict per entry: **pass** = every compared output matches in every scenario, *
 - **device 3 (screen)**: same. Compared: PRG: LOAD/SAVE return carry set and an error number in A on failure (4 file not found, 5 device not present, 8 missing file name, 9 illegal device). Mapping: $90 = ST. The screen and keyboard cannot LOAD. Compared: carry, A (9).
 - **device 0 (keyboard)**: same. Compared: PRG: LOAD/SAVE return carry set and an error number in A on failure (4 file not found, 5 device not present, 8 missing file name, 9 illegal device). Mapping: $90 = ST. Compared: carry, A (9).
 - **tape (device 1), RUN/STOP at PRESS PLAY**: same. Compared: PRG: LOAD/SAVE return carry set and an error number in A on failure (4 file not found, 5 device not present, 8 missing file name, 9 illegal device). Mapping: $90 = ST. With no datasette button pressed LOAD from tape prints PRESS PLAY ON TAPE and waits; RUN/STOP aborts it (PRG: error 0 = routine terminated by the STOP key). Compared: the screen while waiting, the call returns after RUN/STOP, carry and A.
+- **VERIFY (A=1), device 3 (screen)**: same. Compared: PRG: LOAD/SAVE return carry set and an error number in A on failure (4 file not found, 5 device not present, 8 missing file name, 9 illegal device). Mapping: $90 = ST. LOAD with A = 1 verifies (PRG); the device checks are the same. Compared: carry, A (9).
+- **device 3, channels redirected**: same. Compared: Mapping: a KERNAL I/O error (carry set, error number in A) also restores the default channels, as CLRCHN does ($99 = 0 keyboard, $9A = 3 screen). The input and output channels are first set to an open screen file. Compared: carry, A, $99, $9A.
 
 ### SAVE ($FFD8): pass
 
@@ -282,21 +312,9 @@ Verdict per entry: **pass** = every compared output matches in every scenario, *
 
 - **address**: same. Compared: PRG: IOBASE returns the base of the memory-mapped I/O (CIA-1, $DC00) in X (low) / Y (high). Compared: X, Y.
 
-### KERNAL RAM vectors $0314-$0333 (defaults) ($0314): partial
+### KERNAL RAM vectors $0314-$0333 (defaults) ($0314): pass
 
-- **power-on values**: differs. Compared: Mapping lists the default contents of each RAM vector at $0314-$0333 (e.g. IRQ $EA31, CHROUT $F1CA). Programs read and chain these vectors, and some jump to the documented default targets directly. Compared: each vector value after power-on (one check per vector).
-  - IOPEN $031A: real $F34A / open $EEBD
-  - ICLOSE $031C: real $F291 / open $EF26
-  - ICHKIN $031E: real $F20E / open $EF75
-  - ICKOUT $0320: real $F250 / open $EF9D
-  - ICLRCH $0322: real $F333 / open $EBE4
-  - IBASIN (CHRIN) $0324: real $F157 / open $E719
-  - IBSOUT (CHROUT) $0326: real $F1CA / open $E27B
-  - ISTOP $0328: real $F6ED / open $E9AC
-  - IGETIN $032A: real $F13E / open $E4F3
-  - ICLALL $032C: real $F32F / open $EC00
-  - ILOAD $0330: real $F4A5 / open $F115
-  - ISAVE $0332: real $F5ED / open $F1CA
+- **power-on values**: same. Compared: Mapping lists the default contents of each RAM vector at $0314-$0333 (e.g. IRQ $EA31, CHROUT $F1CA). Programs read and chain these vectors, and some jump to the documented default targets directly. Compared: each vector value after power-on (one check per vector).
 
 ### KERNAL RAM vectors $0314-$0333 (chaining) ($0326): pass
 
@@ -313,11 +331,9 @@ Verdict per entry: **pass** = every compared output matches in every scenario, *
 
 - **BRK in machine code**: same. Compared: PRG/Mapping: the default BRK handler ($0316 -> $FE66) performs the same warm start as RUN/STOP+RESTORE. Compared: as for RUN/STOP+RESTORE.
 
-### LINPRT ($BDCD): fail
+### LINPRT ($BDCD): pass
 
-- **12345**: differs. Compared: Mapping: LINPRT ($BDCD) prints the unsigned integer A (high) / X (low) in decimal (used by LIST for line numbers). Compared: screen.
-  - screen RAM $0400-$07E7: row 0: real "12345" / open ""
-  - this build's LINPRT at $BC29: all compared outputs match
+- **12345**: same. Compared: Mapping: LINPRT ($BDCD) prints the unsigned integer A (high) / X (low) in decimal (used by LIST for line numbers). Compared: screen.
 
 ### GIVAYF ($B391): pass
 
@@ -327,17 +343,13 @@ Verdict per entry: **pass** = every compared output matches in every scenario, *
 
 - **-1234.0**: same. Compared: Mapping: AYINT ($B1BF) converts FAC1 to a signed integer in $64 (high) / $65 (low). Compared: $64-$65.
 
-### QINT ($BC9B): fail
+### QINT ($BC9B): pass
 
-- **1234.0**: differs. Compared: Mapping: QINT ($BC9B) converts FAC1 to a 4-byte signed integer in $62-$65 (high byte first). Compared: $62-$65.
-  - $62-$65: real $00 $00 $04 $D2 / open $FF $FF $FF $FF
-  - this build's QINT at $BAEF: all compared outputs match
+- **1234.0**: same. Compared: Mapping: QINT ($BC9B) converts FAC1 to a 4-byte signed integer in $62-$65 (high byte first). Compared: $62-$65.
 
-### INT ($BCCC): fail
+### INT ($BCCC): pass
 
-- **-3.75**: differs. Compared: Mapping: INT ($BCCC) replaces FAC1 by the greatest integer not above it. Mapping: FAC1 is at $61 (exponent), $62-$65 (mantissa), $66 (sign, bit 7). Compared: FAC1.
-  - FAC1 exponent+mantissa $61-$65: real $83 $80 $00 $00 $00 / open $82 $FF $FF $FF $FF
-  - this build's INT at $BB23: all compared outputs match
+- **-3.75**: same. Compared: Mapping: INT ($BCCC) replaces FAC1 by the greatest integer not above it. Mapping: FAC1 is at $61 (exponent), $62-$65 (mantissa), $66 (sign, bit 7). Compared: FAC1.
 
 ### MOVFM ($BBA2): pass
 
@@ -351,11 +363,9 @@ Verdict per entry: **pass** = every compared output matches in every scenario, *
 
 - **2.25 + 1.5**: same. Compared: Mapping: FADD ($B867) combines FAC1 with the packed number at A (low) / Y (high): FAC1 = memory + FAC1. Mapping: FAC1 is at $61 (exponent), $62-$65 (mantissa), $66 (sign, bit 7). Compared: FAC1.
 
-### FSUB ($B850): fail
+### FSUB ($B850): pass
 
-- **2.25 - 1.5**: differs. Compared: Mapping: FSUB ($B850) combines FAC1 with the packed number at A (low) / Y (high): FAC1 = memory - FAC1. Mapping: FAC1 is at $61 (exponent), $62-$65 (mantissa), $66 (sign, bit 7). Compared: FAC1.
-  - FAC1 exponent+mantissa $61-$65: real $80 $C0 $00 $00 $00 / open $0A $C7 $A1 $19 $00
-  - this build's FSUB at $B686: all compared outputs match
+- **2.25 - 1.5**: same. Compared: Mapping: FSUB ($B850) combines FAC1 with the packed number at A (low) / Y (high): FAC1 = memory - FAC1. Mapping: FAC1 is at $61 (exponent), $62-$65 (mantissa), $66 (sign, bit 7). Compared: FAC1.
 
 ### FMULT ($BA28): pass
 
@@ -369,12 +379,9 @@ Verdict per entry: **pass** = every compared output matches in every scenario, *
 
 - **1.5 vs 2.25**: same. Compared: Mapping: FCOMP ($BC5B) compares FAC1 with the packed number at A/Y: A = 0 equal, 1 FAC1 greater, $FF FAC1 smaller. Compared: A.
 
-### FOUT ($BDDD): fail
+### FOUT ($BDDD): pass
 
-- **-1234.5**: differs. Compared: Mapping: FOUT ($BDDD) converts FAC1 to a zero-terminated ASCII string starting at $0100 and returns its address in A (low) / Y (high). Compared: A/Y and the string.
-  - A/Y pointer: real $0100 / open $0011
-  - string: real "-1234.5" / open ""
-  - this build's FOUT at $BC3B: all compared outputs match
+- **-1234.5**: same. Compared: Mapping: FOUT ($BDDD) converts FAC1 to a zero-terminated ASCII string starting at $0100 and returns its address in A (low) / Y (high). Compared: A/Y and the string.
 
 ### ADRAY1 vector ($0003) ($0003): pass
 
@@ -392,16 +399,107 @@ Verdict per entry: **pass** = every compared output matches in every scenario, *
 
 - **scan " 1A:" + 0**: same. Compared: Mapping: CHRGET ($0073) advances TXTPTR ($7A/$7B), skips spaces and returns the character in A with carry clear for a digit and Z set for ":" or a zero byte; CHRGOT ($0079) returns the current character again. Compared: A and the C/Z flags of four CHRGET calls and one CHRGOT, and TXTPTR.
 
-### BASIC RAM vectors $0300-$030B (defaults) ($0300): fail
+### BASIC RAM vectors $0300-$030B (defaults) ($0300): pass
 
-- **power-on values**: differs. Compared: Mapping lists the default contents of the BASIC vectors $0300-$030B (IERROR $E38B, IMAIN $A483, ICRNCH $A57C, IQPLOP $A71A, IGONE $A7E4, IEVAL $AE86). Programs that wedge BASIC read and chain them; some jump to the documented targets directly. Compared: each value after power-on.
-  - IERROR $0300: real $E38B / open $A28A
-  - IMAIN $0302: real $A483 / open $A2C2
-  - ICRNCH $0304: real $A57C / open $A3C8
-  - IQPLOP $0306: real $A71A / open $A566
-  - IGONE $0308: real $A7E4 / open $A62F
-  - IEVAL $030A: real $AE86 / open $ACC7
+- **power-on values**: same. Compared: Mapping lists the default contents of the BASIC vectors $0300-$030B (IERROR $E38B, IMAIN $A483, ICRNCH $A57C, IQPLOP $A71A, IGONE $A7E4, IEVAL $AE86). Programs that wedge BASIC read and chain them; some jump to the documented targets directly. Compared: each value after power-on.
 
 ### BASIC RAM vectors $0300-$030B (chaining) ($0300): pass
 
 - **all six wedged and chained**: same. Compared: Mapping: BASIC goes through IERROR (error/ready, X = error number), IMAIN (main loop), ICRNCH (tokenise a line), IQPLOP (LIST a token), IGONE (execute a statement) and IEVAL (evaluate a term). A wedge saving the old values and jumping on must be entered for each and BASIC must still work. Compared: each hook entered, the error number seen by IERROR for PRINT 1/0 (20, division by zero), and the screen.
+- **IERROR hook sees the error number**: same. Compared: Mapping: BASIC enters IERROR ($0300) with the error number in X (10 NEXT WITHOUT FOR, 11 SYNTAX, 17 UNDEF'D STATEMENT...). A wedge on IERROR logs X and jumps on. Compared: the numbers seen for NEXT, an undefined GOTO and a syntax error (calls with X >= $80, which mean READY, are not logged), and the screen.
+
+### default target of IBSOUT $F1CA (CHROUT) ($F1CA): pass
+
+- **print "AB"**: same. Compared: Mapping: the default value of the vector is this address; the routine there is the one the jump-table entry reaches. Compared: screen, cursor column, A/X/Y preserved and carry clear.
+
+### default target of IGETIN $F13E (GETIN) ($F13E): pass
+
+- **one key queued**: same. Compared: Mapping: the default value of the vector is this address; the routine there is the one the jump-table entry reaches. Compared: A, $C6.
+
+### default target of IBASIN $F157 (CHRIN) ($F157): pass
+
+- **keyboard line "AB" + RETURN**: same. Compared: Mapping: the default value of the vector is this address; the routine there is the one the jump-table entry reaches. Compared: the three returned characters and the screen.
+
+### default target of IOPEN $F34A (OPEN) ($F34A): pass
+
+- **screen (device 3)**: same. Compared: Mapping: the default value of the vector is this address; the routine there is the one the jump-table entry reaches. Mapping: $98 = number of open files; $0259/$0263/$026D = tables of logical file, device and secondary address of the open files; KERNAL errors return carry set and the error number in A (1 too many files, 2 file open, 3 file not open, 5 device not present, 7 not output file, 8 missing file name, 9 illegal device number; PRG). Compared: carry and table entries.
+
+### default target of ICLOSE $F291 (CLOSE) ($F291): pass
+
+- **open file**: same. Compared: Mapping: the default value of the vector is this address; the routine there is the one the jump-table entry reaches. Mapping: $98 = number of open files; $0259/$0263/$026D = tables of logical file, device and secondary address of the open files; KERNAL errors return carry set and the error number in A (1 too many files, 2 file open, 3 file not open, 5 device not present, 7 not output file, 8 missing file name, 9 illegal device number; PRG). Compared: carry and file count.
+
+### default target of ICHKIN $F20E (CHKIN) ($F20E): pass
+
+- **screen file, and file not open**: same. Compared: Mapping: the default value of the vector is this address; the routine there is the one the jump-table entry reaches. Mapping: $98 = number of open files; $0259/$0263/$026D = tables of logical file, device and secondary address of the open files; KERNAL errors return carry set and the error number in A (1 too many files, 2 file open, 3 file not open, 5 device not present, 7 not output file, 8 missing file name, 9 illegal device number; PRG). Compared: carry and $99 for an open screen file, then carry and A (3) for a file that is not open.
+
+### default target of ICKOUT $F250 (CHKOUT) ($F250): pass
+
+- **screen file, and keyboard file**: same. Compared: Mapping: the default value of the vector is this address; the routine there is the one the jump-table entry reaches. Mapping: $98 = number of open files; $0259/$0263/$026D = tables of logical file, device and secondary address of the open files; KERNAL errors return carry set and the error number in A (1 too many files, 2 file open, 3 file not open, 5 device not present, 7 not output file, 8 missing file name, 9 illegal device number; PRG). Compared: carry and $9A for an open screen file, then carry and A (7) for the keyboard.
+
+### default target of ICLRCH $F333 (CLRCHN) ($F333): pass
+
+- **after CHKIN/CHKOUT to the screen**: same. Compared: Mapping: the default value of the vector is this address; the routine there is the one the jump-table entry reaches. Compared: $99, $9A.
+
+### default target of ICLALL $F32F (CLALL) ($F32F): pass
+
+- **three files open**: same. Compared: Mapping: the default value of the vector is this address; the routine there is the one the jump-table entry reaches. Compared: $98 = 0, $99, $9A.
+
+### default target of ISTOP $F6ED (STOP) ($F6ED): pass
+
+- **not pressed, then pressed**: same. Compared: Mapping: the default value of the vector is this address; the routine there is the one the jump-table entry reaches. Compared: Z with $91 = $FF (not pressed) and with $91 = $7F (pressed).
+
+### default target of ILOAD $F4A5 (LOAD) ($F4A5): pass
+
+- **device 3 (screen)**: same. Compared: Mapping: the default value of the vector is this address; the routine there is the one the jump-table entry reaches. PRG: LOAD/SAVE return carry set and an error number in A on failure (4 file not found, 5 device not present, 8 missing file name, 9 illegal device). Mapping: $90 = ST. Compared: carry, A (9).
+
+### default target of ISAVE $F5ED (SAVE) ($F5ED): pass
+
+- **device 3 (screen)**: same. Compared: Mapping: the default value of the vector is this address; the routine there is the one the jump-table entry reaches. PRG: LOAD/SAVE return carry set and an error number in A on failure (4 file not found, 5 device not present, 8 missing file name, 9 illegal device). Mapping: $90 = ST. Compared: carry, A (9).
+
+### BASIC start vectors $A000/$A002 ($A000): pass
+
+- **values**: same. Compared: Mapping: $A000/$A001 hold the BASIC cold start address ($E394) and $A002/$A003 the warm start address ($E37B); cartridges and programs leave to BASIC through JMP ($A000) / JMP ($A002), and some jump to the documented addresses directly. Compared: both values.
+
+### BASIC warm start ($E37B) ($E37B): pass
+
+- **JMP $E37B from a SYS**: same. Compared: Mapping: $E37B is the BASIC warm start (the target of $A002): BASIC returns to READY. with the program in memory. Compared: the screen, the default channels and the program kept.
+
+### BASIC cold start ($E394) ($E394): pass
+
+- **JMP $E394 from a SYS**: same. Compared: Mapping: $E394 is the BASIC cold start (the target of $A000): the program is erased and the BASIC pointers are set up again (the start-up banner itself differs between the ROMs and is not compared). Compared: the empty program at $0801, TXTTAB ($2B), VARTAB ($2D) and MEMSIZ ($37).
+
+### IERROR default target ($E38B) ($E38B): pass
+
+- **JMP $E38B with X = 11 (SYNTAX)**: same. Compared: Mapping: $E38B is the default target of IERROR ($0300): it prints the BASIC error whose number is in X and returns to READY. Compared: the screen.
+
+### STROUT ($AB1E): pass
+
+- **"HELLO" at $C900**: same. Compared: Mapping: STROUT ($AB1E) prints the zero-terminated string at A (low) / Y (high). Compared: screen.
+
+### FRMNUM ($AD8A): pass
+
+- **text "12+3"**: same. Compared: Mapping: FRMNUM ($AD8A) evaluates the numeric expression at TXTPTR into FAC1 (and checks it is numeric). Mapping: FAC1 is at $61 (exponent), $62-$65 (mantissa), $66 (sign, bit 7). Compared: FAC1 and TXTPTR after.
+
+### CHKCOM ($AEFD): pass
+
+- **text ",5"**: same. Compared: Mapping: CHKCOM ($AEFD) checks for a comma at TXTPTR and reads the next character with CHRGET. Compared: A and TXTPTR.
+
+### GETBYT ($B79E): pass
+
+- **text "200"**: same. Compared: Mapping: GETBYT ($B79E) evaluates the expression at TXTPTR into a byte in X (ILLEGAL QUANTITY above 255). Compared: X and TXTPTR.
+
+### GETADR ($B7F7): pass
+
+- **FAC 49152**: same. Compared: Mapping: GETADR ($B7F7) converts FAC1 to an unsigned 16-bit integer in $14/$15 (LINNUM), also returned in Y (low) / A (high). Compared: $14/$15, A, Y.
+
+### CONUPK ($BA8C): pass
+
+- **-2.5 from $C900**: same. Compared: Mapping: CONUPK ($BA8C) loads ARG ($69-$6E) from the 5-byte packed number at A (low) / Y (high). Compared: ARG.
+
+### MOVFA ($BBFC): pass
+
+- **ARG 6.0 to FAC**: same. Compared: Mapping: MOVFA ($BBFC) copies ARG into FAC1. Mapping: FAC1 is at $61 (exponent), $62-$65 (mantissa), $66 (sign, bit 7). Compared: FAC1.
+
+### MOVAF ($BC0C): pass
+
+- **FAC -0.75 to ARG**: same. Compared: Mapping: MOVAF ($BC0C) copies FAC1, rounded, into ARG. Compared: ARG.
