@@ -378,3 +378,86 @@ add('BASIC RAM vectors $0300-$030B (defaults)', 0x0300, {
     checks: [...BV.map((n, k) => bool(`${n} hook entered`, s => s.ram(OUT + k) > 0)), mem(0xC830, 1, 'error number seen by IERROR'), screen()],
   });
 }
+
+// ---- Documented default targets of the RAM vectors, called directly ----------
+// Mapping gives the default value of each vector ($0314-$0333, $0300-$030B,
+// $A000/$A002), and programs call those addresses directly (JSR $F1CA, JMP
+// $E38B...). The value check above only compares the numbers; these call the
+// documented address and compare the documented behaviour of the routine.
+const VT = (vec, addr, what) => `default target of ${vec} ${hex(addr, 4)} (${what})`;
+const VT_WHY = 'Mapping: the default value of the vector is this address; the routine there is the one the jump-table entry reaches. ';
+add(VT('IBSOUT', 0xF1CA, 'CHROUT'), 0xF1CA, { name: 'print "AB"', why: VT_WHY + 'Compared: screen, cursor column, A/X/Y preserved and carry clear.', stub: { clear: true, pre: call(0xF1CA, { A: 0x41 }), main: call(0xF1CA, { A: 0x42, X: 0x5A, Y: 0xA5 }) }, checks: [screen(), mem(0xD3, 1, 'column $D3'), reg('A'), reg('X'), reg('Y'), flag('C')] });
+add(VT('IGETIN', 0xF13E, 'GETIN'), 0xF13E, { name: 'one key queued', why: VT_WHY + 'Compared: A, $C6.', stub: { sei: true, pre: [...poke(0x0277, [0x51, 0x52]), ...poke(0xC6, [2])], main: call(0xF13E) }, checks: [reg('A'), mem(0xC6, 1, '$C6')] });
+add(VT('IBASIN', 0xF157, 'CHRIN'), 0xF157, {
+  name: 'keyboard line "AB" + RETURN', why: VT_WHY + 'Compared: the three returned characters and the screen.',
+  stub: { clear: true, pre: [...poke(0x0277, [0x41, 0x42, 0x0D]), ...poke(0xC6, [3])], main: [...call(0xF157), ...STA(OUT), ...call(0xF157), ...STA(OUT + 1), ...call(0xF157)], post: [...LDAa(RESULT), ...STA(OUT + 2)] },
+  limit: 200, checks: [mem(OUT, 3, 'returned characters'), screen()],
+});
+add(VT('IOPEN', 0xF34A, 'OPEN'), 0xF34A, { name: 'screen (device 3)', why: VT_WHY + TAB_WHY + ' Compared: carry and table entries.', stub: { pre: [...setlfs(1, 3, 0x0F), ...setnam(0)], main: call(0xF34A) }, checks: [flag('C'), ...TABLES] });
+add(VT('ICLOSE', 0xF291, 'CLOSE'), 0xF291, { name: 'open file', why: VT_WHY + TAB_WHY + ' Compared: carry and file count.', stub: { pre: open(1, 3, 0), main: call(0xF291, { A: 1 }) }, checks: [flag('C'), mem(0x98, 1, 'open files $98')] });
+add(VT('ICHKIN', 0xF20E, 'CHKIN'), 0xF20E, { name: 'screen file, and file not open', why: VT_WHY + TAB_WHY + ' Compared: carry and $99 for an open screen file, then carry and A (3) for a file that is not open.', stub: { pre: [...open(2, 3, 0), ...call(0xF20E, { X: 2 }), ...save(OUT)], main: call(0xF20E, { X: 5 }) }, checks: [masked(OUT + 3, 0x01, 'carry, screen file'), mem(0x99, 1, 'DFLTN $99'), ...ERR] });
+add(VT('ICKOUT', 0xF250, 'CHKOUT'), 0xF250, { name: 'screen file, and keyboard file', why: VT_WHY + TAB_WHY + ' Compared: carry and $9A for an open screen file, then carry and A (7) for the keyboard.', stub: { pre: [...open(2, 3, 0), ...open(3, 0, 0), ...call(0xF250, { X: 2 }), ...save(OUT)], main: call(0xF250, { X: 3 }) }, checks: [masked(OUT + 3, 0x01, 'carry, screen file'), mem(0x9A, 1, 'DFLTO $9A'), ...ERR] });
+add(VT('ICLRCH', 0xF333, 'CLRCHN'), 0xF333, { name: 'after CHKIN/CHKOUT to the screen', why: VT_WHY + 'Compared: $99, $9A.', stub: { pre: [...open(2, 3, 0), ...call(K.CHKIN, { X: 2 }), ...call(K.CHKOUT, { X: 2 }), ...poke(0x9A, [0])], main: call(0xF333) }, checks: [mem(0x99, 1, 'DFLTN $99'), mem(0x9A, 1, 'DFLTO $9A')] });
+add(VT('ICLALL', 0xF32F, 'CLALL'), 0xF32F, { name: 'three files open', why: VT_WHY + 'Compared: $98 = 0, $99, $9A.', stub: { pre: [...open(1, 3, 0), ...open(2, 0, 0), ...open(3, 3, 1), ...call(K.CHKIN, { X: 1 })], main: call(0xF32F) }, checks: [mem(0x98, 1, 'open files $98'), mem(0x99, 1, 'DFLTN $99'), mem(0x9A, 1, 'DFLTO $9A')] });
+add(VT('ISTOP', 0xF6ED, 'STOP'), 0xF6ED, { name: 'not pressed, then pressed', why: VT_WHY + 'Compared: Z with $91 = $FF (not pressed) and with $91 = $7F (pressed).', stub: { sei: true, pre: [...poke(0x91, [0xFF]), ...call(0xF6ED), ...save(OUT), ...poke(0x91, [0x7F])], main: call(0xF6ED) }, checks: [masked(OUT + 3, 0x02, 'Z, not pressed'), flag('Z')] });
+add(VT('ILOAD', 0xF4A5, 'LOAD'), 0xF4A5, { name: 'device 3 (screen)', why: VT_WHY + LS_WHY + 'Compared: carry, A (9).', data: nameX, stub: { pre: [...setlfs(1, 3, 0), ...setnam(1)], main: call(0xF4A5, { A: 0, X: 0, Y: 0x10 }) }, checks: [done(), ...ERR] });
+add(VT('ISAVE', 0xF5ED, 'SAVE'), 0xF5ED, { name: 'device 3 (screen)', why: VT_WHY + LS_WHY + 'Compared: carry, A (9).', data: nameX, stub: { pre: [...saveSetup(3, 1)], main: call(0xF5ED, { A: 0xFB, X: 0x10, Y: 0x10 }) }, checks: [done(), ...ERR] });
+add('LOAD', K.LOAD, { name: 'VERIFY (A=1), device 3 (screen)', why: LS_WHY + 'LOAD with A = 1 verifies (PRG); the device checks are the same. Compared: carry, A (9).', data: nameX, stub: { pre: [...setlfs(1, 3, 0), ...setnam(1)], main: call(K.LOAD, { A: 1, X: 0, Y: 0x10 }) }, checks: [done(), ...ERR] });
+
+// BASIC cold/warm start vectors and the IERROR target --------------------------
+add('BASIC start vectors $A000/$A002', 0xA000, {
+  name: 'values', why: 'Mapping: $A000/$A001 hold the BASIC cold start address ($E394) and $A002/$A003 the warm start address ($E37B); cartridges and programs leave to BASIC through JMP ($A000) / JMP ($A002), and some jump to the documented addresses directly. Compared: both values.',
+  stub: { main: call(K.READST) },
+  checks: [word(0xA000, 'cold start $A000'), word(0xA002, 'warm start $A002')],
+});
+const sysStub = code => ({ [0xCB00]: code });
+add('BASIC warm start ($E37B)', 0xE37B, {
+  name: 'JMP $E37B from a SYS', why: 'Mapping: $E37B is the BASIC warm start (the target of $A002): BASIC returns to READY. with the program in memory. Compared: the screen, the default channels and the program kept.',
+  data: () => sysStub(JMP(0xE37B)),
+  basic: m => { m.type('\x9310 REM\rSYS51968\r'); m.frames(30); },
+  checks: [screen(), mem(0x99, 1, 'DFLTN $99'), mem(0x9A, 1, 'DFLTO $9A'), bool('BASIC program kept', s => s.ram(0x0801) !== 0 && s.ram(0x0802) === 0x08)],
+});
+add('BASIC cold start ($E394)', 0xE394, {
+  name: 'JMP $E394 from a SYS', why: 'Mapping: $E394 is the BASIC cold start (the target of $A000): the program is erased and the BASIC pointers are set up again (the start-up banner itself differs between the ROMs and is not compared). Compared: the empty program at $0801, TXTTAB ($2B), VARTAB ($2D) and MEMSIZ ($37).',
+  data: () => sysStub(JMP(0xE394)),
+  basic: m => { m.type('\x9310 REM\rSYS51968\r'); m.frames(250); },
+  checks: [mem(0x0801, 2, 'program end marker $0801'), word(0x2B, 'TXTTAB $2B/C'), word(0x2D, 'VARTAB $2D/E'), word(0x37, 'MEMSIZ $37/8')],
+});
+add('IERROR default target ($E38B)', 0xE38B, {
+  name: 'JMP $E38B with X = 11 (SYNTAX)', why: 'Mapping: $E38B is the default target of IERROR ($0300): it prints the BASIC error whose number is in X and returns to READY. Compared: the screen.',
+  data: () => sysStub([0xA2, 0x0B, ...JMP(0xE38B)]),
+  basic: m => { m.type('\x93SYS51968\r'); m.frames(30); },
+  checks: [screen()],
+});
+
+// More BASIC ROM routines commonly called from machine code --------------------
+// TXTPTR ($7A/$7B) points at tokenised BASIC text placed at DATA.
+const TXT = bytes => () => ({ [DATA]: bytes });
+const atText = poke(0x7A, [DATA & 0xFF, DATA >> 8]);
+B('STROUT', 0xAB1E, 'STROUT', { name: '"HELLO" at $C900', why: 'Mapping: STROUT ($AB1E) prints the zero-terminated string at A (low) / Y (high). Compared: screen.', data: TXT([0x48, 0x45, 0x4C, 0x4C, 0x4F, 0]), stub: { clear: true, main: c => call(c, { A: 0x00, Y: 0xC9 }) }, checks: [screen()] });
+B('FRMNUM', 0xAD8A, 'FRMNUM', { name: 'text "12+3"', why: 'Mapping: FRMNUM ($AD8A) evaluates the numeric expression at TXTPTR into FAC1 (and checks it is numeric). ' + FAC_WHY + ' Compared: FAC1 and TXTPTR after.', data: TXT([0x31, 0x32, 0xAA, 0x33, 0]), stub: { pre: atText, main: c => call(c) }, checks: [...facChecks(), word(0x7A, 'TXTPTR $7A/B')] });
+B('CHKCOM', 0xAEFD, 'CHKCOM', { name: 'text ",5"', why: 'Mapping: CHKCOM ($AEFD) checks for a comma at TXTPTR and reads the next character with CHRGET. Compared: A and TXTPTR.', data: TXT([0x2C, 0x35, 0]), stub: { pre: atText, main: c => call(c) }, checks: [reg('A'), word(0x7A, 'TXTPTR $7A/B')] });
+B('GETBYT', 0xB79E, 'GETBYT', { name: 'text "200"', why: 'Mapping: GETBYT ($B79E) evaluates the expression at TXTPTR into a byte in X (ILLEGAL QUANTITY above 255). Compared: X and TXTPTR.', data: TXT([0x32, 0x30, 0x30, 0]), stub: { pre: atText, main: c => call(c) }, checks: [reg('X'), word(0x7A, 'TXTPTR $7A/B')] });
+B('GETADR', 0xB7F7, 'GETADR', { name: 'FAC 49152', why: 'Mapping: GETADR ($B7F7) converts FAC1 to an unsigned 16-bit integer in $14/$15 (LINNUM), also returned in Y (low) / A (high). Compared: $14/$15, A, Y.', stub: { pre: setFac(49152), main: c => call(c) }, checks: [word(0x14, 'LINNUM $14/5'), reg('A'), reg('Y')] });
+const argChecks = () => [mem(0x69, 5, 'ARG exponent+mantissa $69-$6D'), masked(0x6E, 0x80, 'ARG sign $6E bit 7')];
+B('CONUPK', 0xBA8C, 'CONUPK', { name: '-2.5 from $C900', why: 'Mapping: CONUPK ($BA8C) loads ARG ($69-$6E) from the 5-byte packed number at A (low) / Y (high). Compared: ARG.', data: () => ({ [DATA]: packed(-2.5) }), stub: { main: c => call(c, { A: 0x00, Y: 0xC9 }) }, checks: argChecks() });
+B('MOVFA', 0xBBFC, 'MOVFA', { name: 'ARG 6.0 to FAC', why: 'Mapping: MOVFA ($BBFC) copies ARG into FAC1. ' + FAC_WHY + ' Compared: FAC1.', stub: { pre: poke(0x69, fac(6)), main: c => call(c) }, checks: facChecks() });
+B('MOVAF', 0xBC0C, 'MOVAF', { name: 'FAC -0.75 to ARG', why: 'Mapping: MOVAF ($BC0C) copies FAC1, rounded, into ARG. Compared: ARG.', stub: { pre: setFac(-0.75), main: c => call(c) }, checks: argChecks() });
+
+// KERNAL I/O errors restore the default channels ---------------------------------
+const ERR_CH_WHY = 'Mapping: a KERNAL I/O error (carry set, error number in A) also restores the default channels, as CLRCHN does ($99 = 0 keyboard, $9A = 3 screen). The input and output channels are first set to an open screen file. Compared: carry, A, $99, $9A.';
+const toScreen = [...open(2, 3, 0), ...call(K.CHKIN, { X: 2 }), ...call(K.CHKOUT, { X: 2 })];
+add('CHKOUT', K.CHKOUT, { name: 'file not open, channels redirected', why: ERR_CH_WHY, stub: { pre: toScreen, main: call(K.CHKOUT, { X: 5 }) }, checks: [...ERR, mem(0x99, 1, 'DFLTN $99'), mem(0x9A, 1, 'DFLTO $9A')] });
+add('OPEN', K.OPEN, { name: 'same logical file twice, channels redirected', why: ERR_CH_WHY, stub: { pre: toScreen, main: open(2, 3, 0) }, checks: [...ERR, mem(0x99, 1, 'DFLTN $99'), mem(0x9A, 1, 'DFLTO $9A')] });
+add('LOAD', K.LOAD, { name: 'device 3, channels redirected', why: ERR_CH_WHY, data: nameX, stub: { pre: [...toScreen, ...setlfs(1, 3, 0), ...setnam(1)], main: call(K.LOAD, { A: 0, X: 0, Y: 0x10 }) }, checks: [done(), ...ERR, mem(0x99, 1, 'DFLTN $99'), mem(0x9A, 1, 'DFLTO $9A')] });
+
+// IERROR: the error number in X ---------------------------------------------------
+add('BASIC RAM vectors $0300-$030B (chaining)', 0x0300, {
+  name: 'IERROR hook sees the error number',
+  why: 'Mapping: BASIC enters IERROR ($0300) with the error number in X (10 NEXT WITHOUT FOR, 11 SYNTAX, 17 UNDEF\'D STATEMENT...). A wedge on IERROR logs X and jumps on. Compared: the numbers seen for NEXT, an undefined GOTO and a syntax error (calls with X >= $80, which mean READY, are not logged), and the screen.',
+  data: () => ({ [HOOK]: [0x48, 0x8A, 0x30, 0x09, 0xAC, 0x34, 0xC8, 0x99, 0x31, 0xC8, 0xEE, 0x34, 0xC8, 0x68, ...JMPI(0xCD00)] }),
+  // PHA; TXA; BMI +9 (X >= $80: no error, READY); LDY $C834; STA $C831,Y; INC $C834; PLA; JMP ($CD00)
+  stub: { pre: [...poke(0xC831, [0, 0, 0, 0]), ...copy(0x0300, 0xCD00, 2), ...poke(0x0300, [HOOK & 0xFF, HOOK >> 8])], ret: true },
+  basic: m => { m.until(() => m.peek(DONE) === 0xA5, 100); m.frames(5); m.type('\x93NEXT\rGOTO 9\rPRINT )\r'); m.frames(30); },
+  checks: [mem(0xC831, 3, 'error numbers seen by IERROR'), screen()],
+});

@@ -124,3 +124,31 @@ Changes in this fork
     after the KERNAL ID, and three KERNAL pads); the IRQ's local @ack
     became KIRQACK because a constant now sits before it.
     (src/translate.py, src/kernal.s)
+  * Remaining conformance gaps closed (docs/CONFORMANCE.md, 84/84 on the
+    widened harness; the previous ROMs score 59/84 on it):
+    - FSUB $B850, QINT $BC9B, INT $BCCC, LINPRT $BDCD and FOUT $BDDD, and
+      the commonly called STROUT $AB1E, FRMNUM $AD8A, CHKCOM $AEFD, GETBYT
+      $B79E, GETADR $B7F7, CONUPK $BA8C, MOVFA $BBFC and MOVAF $BC0C, hold
+      a JMP at their C64 addresses (BFIX; the list is now placed last,
+      over the final text of basic_cbm.s).
+    - The power-on values of $0300-$030B and $031A-$0333, and $A000/$A002,
+      are the documented ones; $E37B, $E38B, $E394, $F13E, $F157, $F1CA,
+      $F20E, $F250, $F291, $F333, $F34A, $F4A5, $F5ED and $F6ED hold a JMP
+      to this ROM's routine, and CLALL itself sits at $F32F and falls into
+      $F333 (FIJA ... "entrada documentada" in src/kernal.s).
+    - IERROR gets the C64 error number in X (10-27; 1-9 KERNAL; $80+ =
+      READY): ERROR converts before the vector (ERRNV), $E38B back (ERRCV).
+    - KERNAL I/O errors (OPEN, CHKIN, CHKOUT, LOAD, SAVE) restore the
+      default channels before returning, as the C64 does (KERRX).
+    Room, both ROMs being full: KERNAL code compacted (the file-name send
+    loop shared by OPEN/LOAD/SAVE, UNLSN/UNTLK one body, a table for the
+    editor's control codes, LOAD/VERIFY one entry, branches instead of JMP
+    where the flags are known, the editor's cursor-key paths merged, ...)
+    and the BASIC tables SINCON, LOGCN2, EXPCON and the "?EXTRA IGNORED"
+    text moved into the room freed there; TRYAGN and the RND constants fill
+    the gaps around the LINPRT/FOUT jumps. The ADDPRC=0 table "expcon" (an
+    "ife" in lower case the flattener did not handle) is no longer
+    assembled. tests/conformance/ gains scenarios for the documented
+    default targets, the start vectors, IERROR numbering, the channels
+    after an I/O error, VERIFY and the routines above.
+    (src/kernal.s, src/translate.py, tests/conformance/)

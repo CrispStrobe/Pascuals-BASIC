@@ -49,6 +49,18 @@ an opaque peripheral):
   the stack when a user `$0318` handler runs) and default NMI `$FE47`, BRK
   warm start `$FE66`, common exit `$FEBC`, RESET `$FCE2` (`SYS 64738`
   works), RESTOR/RAMTAS/IOINIT/CINT at `$FD15`/`$FD50`/`$FDA3`/`$FF5B`
+- The page-3 RAM vectors start with the values Mapping the C64 documents
+  (`$0300-$030B`: IERROR `$E38B`, IMAIN `$A483` ... IEVAL `$AE86`;
+  `$031A-$0333`: OPEN `$F34A`, CHROUT `$F1CA`, LOAD `$F4A5` ...), and so do
+  the BASIC cold/warm vectors (`$A000` = `$E394`, `$A002` = `$E37B`); each
+  of those addresses holds a jump to this ROM's routine (CLALL is whole at
+  `$F32F` and falls into CLRCHN at `$F333`). IERROR gets the C64 error
+  number in X (11 = SYNTAX ...), so `LDX #11: JMP ($0300)` works.
+  Commonly called BASIC routines answer at their documented addresses as
+  jumps: STROUT `$AB1E`, FRMNUM `$AD8A`, CHKCOM `$AEFD`, GIVAYF, AYINT,
+  GETBYT `$B79E`, GETADR `$B7F7`, FSUB/FADD/FMULT/FDIV, CONUPK `$BA8C`,
+  MOVFM/MOVMF/MOVFA/MOVAF, FCOMP, QINT `$BC9B`, INT `$BCCC`, LINPRT
+  `$BDCD` and FOUT `$BDDD` (docs/CONFORMANCE.md)
 - Every KERNAL jump-table entry (`$FF81-$FFF3`) is implemented, none is a
   stub (SETMSG, MEMTOP, MEMBOT, SCREEN, PLOT, IOBASE, SETTIM, RDTIM,
   SETTMO included). Not implemented: RS-232 (device 2)

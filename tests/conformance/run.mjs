@@ -155,6 +155,8 @@ const NOT_TESTABLE = [
   ['LOAD/SAVE/VERIFY data transfer (disk, tape)', 'No 1541 drive and no datasette are emulated in this harness; only the documented error/status behaviour with no device present (and the tape PRESS PLAY prompt) is compared.'],
   ['ACPTR/CIOUT/TKSA/SECOND with a device answering', 'Needs a serial-bus device; only the documented ST status with no device present is compared.'],
   ['RS-232 (device 2) paths of OPEN/CHKIN/CHKOUT/GETIN/READST', 'Not implemented by this KERNAL (see README) and not exercised.'],
+  ['KERNAL error messages (SETMSG bit 6: "I/O ERROR #n")', 'Not implemented by this KERNAL (BASIC prints its own long messages); only the error number, carry and the default channels after an error are compared.'],
+  ['Other BASIC ROM routines (e.g. PTRGET $B08B, FIN $BCF3, NEWSTT $A7AE, LOG/EXP/SQR, SIN/COS/TAN/ATN $E264-$E30E, RND $E097)', 'Not at their C64 addresses in this ROM (both ROMs are full; each documented entry here costs a JMP in ROM) and not exercised. The routines scored above are.'],
 ];
 
 if (REPORT) {

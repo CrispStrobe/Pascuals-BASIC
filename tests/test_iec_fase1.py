@@ -53,7 +53,11 @@ def main():
     call(0xFFC9, x=2)
     ok &= caso("CHKOUT fija DFLTO=8", mq.mem[0x9A] == 8)
 
-    # CHKIN de fichero no abierto -> error 3
+    # CHKIN de fichero no abierto -> error 3. [BW] Un error de E/S deja los
+    # canales por defecto (CLRCHN, como el C64); con DFLTN/DFLTO en el
+    # dispositivo 8, CLRCHN haria UNTALK/UNLISTEN y aqui no hay bus: se
+    # vuelve antes al teclado/pantalla a mano.
+    mq.mem.write(0x99, [0]); mq.mem.write(0x9A, [3])
     a, c = call(0xFFC6, x=7)
     ok &= caso("CHKIN fichero no abierto da error 3", c == 1 and a == 3)
 

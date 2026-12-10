@@ -448,7 +448,7 @@ result = "\n".join(out) + "\n"
 # [C64] vectores de arranque en $A000: los cartuchos salen al BASIC
 # con JMP ($A000) (frio) o JMP ($A002) (caliente); el C64 real los tiene
 result = result.replace(".org ROMLOC  ",
-    ".org ROMLOC  \n\t.word INIT  ;[C64] vector frio ($A000)\n\t.word READY  ;[C64] vector caliente ($A002)")
+    ".org ROMLOC  \n\t.word $E394  ;[C64] vector frio ($A000): en $E394 hay JMP INIT (kernal.s)\n\t.word $E37B  ;[C64] vector caliente ($A002): en $E37B hay JMP READY")
 
 # [C64] redirigir el despacho de OPEN/CLOSE a nuestros parsers (kernal.s),
 # que parsean los argumentos antes de llamar a la primitiva del kernal.
@@ -589,7 +589,7 @@ if C64:
              + _lab + "V" + _old[len(_lab):])
     result = result.rstrip("\n") + (
          "\n;[BW] valores iniciales de $0300-$030B (los copia INIADR)\n"
-         "BVECS:\t.word ERRORV, MAINV, CRUNCHV, QPLOPV, GONEV, EVALV\n")
+         "BVECS:\t.word $E38B, $A483, $A57C, $A71A, $A7E4, $AE86\t;[BW] valores documentados: JMP a ERRORV, MAINV, CRUNCHV, QPLOPV, GONEV, EVALV\n")
     _rep("\tSTWD\tADRAY2\t\n\tRTS\t\n",
          "\tSTWD\tADRAY2\t\n"
          "\tLDXI\t11\t;[BW] vectores del BASIC $0300-$030B\n"
@@ -625,6 +625,33 @@ if C64:
     for _l, _b in _fpk.items():
         _rep(_b, ";[BW] " + _l + ": constante movida (ver arriba)\n")
     result = result.rstrip("\n") + "\n" + _fpk['FONE'] + _fpk['FHALF']
+    # [BW] SINCON (coeficientes de SIN y, tras ellos, los bytes que lee
+    # MRCHR desde SINCON+30): datos que solo se usan por su direccion. La
+    # tabla entera (41 bytes, sin cambiar su orden) pasa a un hueco del
+    # KERNAL (kernal.s, "SINCON") para dejar sitio en el tramo $A000 a los
+    # puntos de entrada en direcciones fijas.
+    _i = result.index("SINCON:\t.byte 5 ;DEGREE-1.\n")
+    _j = result.index("; [m10] PAGE\n; [m10] SUBTTL\tARCTANGENT FUNCTION.", _i)
+    result = result[:_i] + ";[BW] SINCON: tabla movida al KERNAL (kernal.s)\n" + result[_j:]
+    # [BW] LOGCN2 (polinomio de LOG, 21 bytes, solo por su direccion): igual.
+    _i = result.index("LOGCN2:\t.byte 3 ;DEGREE-1\n")
+    _j = result.index("\n", result.index("\t.byte 32", _i)) + 1
+    result = result[:_i] + ";[BW] LOGCN2: tabla movida al KERNAL (kernal.s)\n" + result[_j:]
+    # [BW] EXPCON (polinomio de EXP, 41 bytes, solo por su direccion): igual.
+    _i = result.index("EXPCON:\t.byte 7 ;DEGREE-1\n")
+    _j = result.index("\nEXP:", _i) + 1
+    result = result[:_i] + ";[BW] EXPCON: tabla movida al KERNAL (kernal.s)\n" + result[_j:]
+    # [BW] "ife addprc,<...>" (en minusculas en el fuente) no lo trata el
+    # aplanado y dejaba en la ROM la tabla expcon de la version de 4 bytes
+    # (ADDPRC=0): 29 bytes que nadie usa (EXP usa EXPCON). Se quita.
+    _i = result.index("expcon:\t.byte 6 ; degree -1.\n")
+    _j = result.index("\t.byte 129 ; 1.0\n", _i)
+    _j = result.index("\n", result.index("\t.byte 0", result.index("\t.byte 0", result.index("\t.byte 0", _j) + 1) + 1)) + 1
+    result = result[:_i] + ";[BW] expcon (ADDPRC=0, sin uso) quitada\n" + result[_j:]
+    # [BW] El texto "?EXTRA IGNORED" (con CR LF y el cero final; solo se
+    # usa por su direccion, con STROUT): igual (kernal.s, delante de $E37B).
+    _rep('EXIGNT:\tDT "?EXTRA IGNORED" \n\tACRLF\t\n\t.byte 0 \n',
+         ";[BW] EXIGNT: texto movido al KERNAL (kernal.s)\n")
     # [BW] Puntos de entrada documentados de la aritmetica del BASIC (Mapping
     # the C64): aqui las rutinas quedan mas abajo que en el C64, asi que en
     # cada direccion documentada se pone un JMP a la rutina (BFIX, definido
@@ -648,33 +675,7 @@ if C64:
               ":\n"
               " .endif\n"
               ".endmacro\n") + result
-    for _bfix, _antes, _despues in (
-            ('\tBFIX\t$B1BF, AYINT, 1\t;[BW] punto de entrada documentado',
-             '\tSBC\tSTREND+1\t\n',
-             '\nGIVAYF:\tLDXI\t0\t\n'),
-            ('\tBFIX\t$B391, GIVAYF, 1\t;[BW] punto de entrada documentado',
-             '\tCMP\tARYTAB\t\n',
-             '\tBEQ\tARYVAR\t;YEP.\nSVARGO:\tJSR\tDVARS\t;DO IT , AGAIN.\n'),
-            ('\tBFIX\t$B867, FADD, 1\t;[BW] punto de entrada documentado',
-             '\tLDWDI\tNEGHLF\t;ADD IN LAST CONSTANT.\n',
-             '\tJSR\tFADD\t\n\tPLA\t;GET EXPONENT BACK.\n'),
-            ('\tBFIX\t$BA28, FMULT, 1\t;[BW] punto de entrada documentado',
-             'MOVMF:\tJSR\tROUND\t\n',
-             '\tSTXY\tINDEX1\t\n\tLDYI\t3+ADDPRC\t\n'),
-            ('\tBFIX\t$BB0F, FDIV, 0\t;[BW] punto de entrada documentado',
-             'QINTRT:\tRTS\t\n',
-             'QINT1:\tTAY\t;PUT COUNT IN COUNTER.\n\tLDA\tFACSGN\t\n'),
-            ('\tBFIX\t$BBA2, MOVFM, 1\t;[BW] punto de entrada documentado',
-             '\tBVC\tFINC\t\n',
-             'FINE:\tLDA\tTENEXP\t\nFINE1:\tSEC\t\n'),
-            ('\tBFIX\t$BBD4, MOVMF, 1\t;[BW] punto de entrada documentado',
-             '\tINC\tDECCNT\t\n',
-             'FINDG1:\tJSR\tMUL10\t\n\tPLA\t;GET IT BACK.\n'),
-            ('\tBFIX\t$BC5B, FCOMP, 1\t;[BW] punto de entrada documentado',
-             '\tLDAI\t0\t\n',
-             '\tCPXI\t128\t;IS NUMBER .LT. 1.0 ?\n\tBEQ\tFOUT37\t;NO.\n'),
-            ):
-        _rep(_antes + _despues, _antes + _bfix + "\n" + _despues)
+    # (los BFIX se ponen al final del script, ver "[BW] BFIX" abajo)
     # Delta C64: posicion de impresion (POS, TAB, coma) = columna del cursor
     # del editor ($D3, 211). El 198 del fuente era la del PET; en el C64 es
     # el contador del bufer de teclado, y POS(0) devolvia 0.
@@ -789,6 +790,135 @@ result = result.replace(
     "\tLDA\tERRTAB+1,X\t;GET SECOND CHR.\n"
     "\tJSR\tOUTDO\t;OUTPUT IT.\n",
     "\tJSR\tKERRMSG\t;[C64] mensaje de error largo desde el KERNAL\n")
+
+# [BW] IERROR ($0300) con el numero de error del C64 en X (Mapping: 10 NEXT
+# WITHOUT FOR ... 27 UNDEF'D FUNCTION; 1-9 los del KERNAL; $80 o mas = sin
+# error, a READY). Este BASIC usa por dentro el desplazamiento en su tabla
+# (0, 2, ... 34; numero = desplazamiento / 2 + 10). ERROR convierte antes
+# de saltar por el vector (ERRNV) y el destino por defecto, $E38B, convierte
+# de vuelta (ERRCV). Asi un programa que engancha IERROR ve el numero del
+# C64, y uno que hace LDX #11: JMP ($0300) saca ?SYNTAX ERROR.
+_errcv = ("ERRCV:\tTXA\t;[BW] numero de error del C64 -> desplazamiento\n"
+          "\tBMI\tERRCVR\t;$80-$FF: sin error\n"
+          "\tCMPI\t10\t\n"
+          "\tBCC\tERRCVK\t;1-9: errores del KERNAL (KIOERR)\n"
+          "\tSBCI\t10\t\n"
+          "\tASL\tA\t\n"
+          "\tTAX\t\n"
+          "\tJMP\tERRORV\t\n"
+          "ERRCVR:\tJMP\tREADY\t\n"
+          "ERRCVK:\tJMP\tKIOERR\t\n")
+if C64:
+    _rep("ERROR:\tJMP\t(768)\t;[BW] vector en RAM\n",
+         "ERROR:\tJMP\tERRNV\t;[BW] numero del C64 en X y por el vector ($0300)\n")
+    _rep("\n.assert * <= $BFF0, error,",
+         "\nERRNV:\tTXA\t;[BW] desplazamiento (par) -> numero de error del C64\n"
+         "\tLSR\tA\t\n"
+         "\tADCI\t10\t;(C=0: el desplazamiento es par)\n"
+         "\tTAX\t\n"
+         "\tJMP\t(768)\t;IERROR\n"
+         "\n.assert * <= $BFF0, error,")
+
+# [BW] LINPRT ($BDCD) y FOUT ($BDDD) caen dentro de la tabla de potencias
+# de diez (FOUTBL) de esta ROM. Tras el RTS de FPWRRT, antes de la tabla, van
+# los dos JMP en sus direcciones y, en los huecos, datos que solo se usan por
+# su direccion o rutinas sin caida: el texto "?REDO FROM START" (TRYAGN), ERRCV
+# (ver arriba) y las constantes de RND (RMULZC/RADDZC). RADDZC se lee como numero de 5 bytes y su quinto byte era
+# el primero de RND (JSR = 32): se copia ese 32 detras.
+if C64:
+    _rep('TRYAGN:\tDT "?REDO FROM START" \n\tACRLF\t\n\t.byte 0 \n',
+         ";[BW] TRYAGN: texto movido delante de FOUTBL (huecos de LINPRT/FOUT)\n")
+    _rep("RMULZC:\t.byte 152 \n\t.byte 53 \n\t.byte 68 \n\t.byte 122 \n"
+         "RADDZC:\t.byte 104 \n\t.byte 40 \n\t.byte 177 \n\t.byte 70 \n",
+         ";[BW] RMULZC/RADDZC: movidas delante de FOUTBL (huecos de LINPRT/FOUT)\n")
+    _rep("FPWRRT:\tRTS\t;ALL DONE.\n",
+         "FPWRRT:\tRTS\t;ALL DONE.\n"
+         'TRYAGN:\tDT "?REDO FROM START" \n\tACRLF\t\n\t.byte 0 \n'
+         + _errcv +
+         "\tBFIX\t$BDCD, LINPRT, 0\t;[BW] punto de entrada documentado\n"
+         "RMULZC:\t.byte 152,53,68,122\t;[BW] (aqui por espacio)\n"
+         "RADDZC:\t.byte 104,40,177,70,32\t;[BW] 32: quinto byte, como antes\n"
+         "\tBFIX\t$BDDD, FOUT, 0\t;[BW] punto de entrada documentado\n")
+
+# [BW] BFIX: se aplican lo ultimo, sobre el texto final (las anclas son
+# lineas del basic_cbm.s generado, incluidas las que cambian los pasos de
+# arriba).
+if C64:
+    for _bfix, _antes, _despues in (
+            ('\tBFIX\t$A483, MAINV, 1\t;[BW] punto de entrada documentado',
+             '\tCMPDY\tLOWTR\t;COMPARE LOW ORDERS.\n',
+             '\tBCC\tFLNRTS\t;NO SUCH NUMBER.\n'),
+            ('\tBFIX\t$A57C, CRUNCHV, 1\t;[BW] punto de entrada documentado',
+             '\tSEC\t\n',
+             '\tSBCI\t127\t;GET RID OF SIGN BIT AND ADD 1.\n'),
+            ('\tBFIX\t$A71A, QPLOPV, 1\t;[BW] punto de entrada documentado',
+             '\tSBCI\t1\t\n',
+             '\tSTA\tTXTPTR\t\n'),
+            ('\tBFIX\t$A7E4, GONEV, 1\t;[BW] punto de entrada documentado',
+             '\tLDA\tINDEX\t\n',
+             '\tADC\tLINNUM+1\t\n'),
+            ('\tBFIX\t$AB1E, STROUT, 1\t;[BW] punto de entrada documentado',
+             '\tINY\t\n',
+             '\tLDADY\tTXTPTR\t;GET HIGH BYTE OF LINE NUMBER.\n'),
+            ('\tBFIX\t$AD8A, FRMNUM, 1\t;[BW] punto de entrada documentado',
+             '\tBPL\tGOOOOO\t\n',
+             '\tLDYI\t0\t\n'),
+            ('\tBFIX\t$AE86, EVALV, 1\t;[BW] punto de entrada documentado',
+             '\tINX\t;TO LOOP PROPERLY.\n',
+             'NXTCMP:\tINY\t\n'),
+            ('\tBFIX\t$AEFD, CHKCOM, 1\t;[BW] punto de entrada documentado',
+             '\tBNE\tINTERR\t\n',
+             '\tLDAI\t128\t\n'),
+            ('\tBFIX\t$B1BF, AYINT, 1\t;[BW] punto de entrada documentado',
+             'NOFREF:\tJSR\tGARBA2\t\n',
+             '\tSEC\t\n'),
+            ('\tBFIX\t$B391, GIVAYF, 1\t;[BW] punto de entrada documentado',
+             '\tLDWX\tVARTAB\t;GET START OF SIMPLE VARIABLES.\n',
+             '\tSTWX\tINDEX1\t\n'),
+            ('\tBFIX\t$B79E, GETBYT, 1\t;[BW] punto de entrada documentado',
+             '\tEORI\t255\t\n',
+             '\tADCI\t1\t;COMPLEMENT.\n'),
+            ('\tBFIX\t$B7F7, GETADR, 1\t;[BW] punto de entrada documentado',
+             'MULSHF:\tLDXI\tRESHO-1\t;ENTRY POINT FOR MULTIPLIER.\n',
+             'SHFTR2:\tLDY\t3+ADDPRC,X\t;SHIFT BYTES FIRST.\n'),
+            ('\tBFIX\t$B850, FSUB, 1\t;[BW] punto de entrada documentado',
+             '\tJSR\tFADD\t;ADD TO FAC.\n',
+             '\tLDWDI\tSQRTWO\t;GET SQR(2.).\n'),
+            ('\tBFIX\t$B867, FADD, 1\t;[BW] punto de entrada documentado',
+             '\tJSR\tFSUB\t\n',
+             '\tLDWDI\tLOGCN2\t\n'),
+            ('\tBFIX\t$BA28, FMULT, 1\t;[BW] punto de entrada documentado',
+             'MOV1F:\tLDXI\tTEMPF1\t\n',
+             'MOVML:\tLDYI\t0\t\n'),
+            ('\tBFIX\t$BA8C, CONUPK, 0\t;[BW] punto de entrada documentado',
+             '\tJMP\tRNDSHF\t;SQUEEZ MSB IN AND RTS.\n',
+             '\t\t\t\t;NOTE [C]=1 SINCE INCFAC DOESNT TOUCH C.\n; [m10] PAGE\n; [m10] SUBTTL\tSIGN, SGN, FLOAT, NEG, ABS.\n\n\t;PUT SIGN OF FAC IN ACCA.\nSIGN:\tLDA\tFACEXP\t\n'),
+            ('\tBFIX\t$BB0F, FDIV, 1\t;[BW] punto de entrada documentado',
+             '\tTAX\t\n',
+             '\tLDAI\t255\t\n'),
+            ('\tBFIX\t$BBA2, MOVFM, 1\t;[BW] punto de entrada documentado',
+             'FINEC:\tJSR\tCHRGET\t;GET ANOTHER.\n',
+             'FNEDG1:\tBCC\tFINEDG\t;IT IS A DIGIT.\n'),
+            ('\tBFIX\t$BBD4, MOVMF, 1\t;[BW] punto de entrada documentado',
+             'FINMUL:\tJSR\tMUL10\t\n',
+             '\tDEC\tTENEXP\t;DONE?\n'),
+            ('\tBFIX\t$BBFC, MOVFA, 1\t;[BW] punto de entrada documentado',
+             'FINLOG:\tPHA\t\n',
+             '\tJSR\tMOVAF\t;SAVE FAC FOR LATER.\n'),
+            ('\tBFIX\t$BC0C, MOVAF, 1\t;[BW] punto de entrada documentado',
+             '\tLDA\tARGSGN\t\n',
+             '\tEOR\tFACSGN\t\n'),
+            ('\tBFIX\t$BC5B, FCOMP, 1\t;[BW] punto de entrada documentado',
+             '\tLDYI\t0\t;[C64] signo en LOFBUF: sin espacio delante\n',
+             '\tJSR\tFOUTC\t\n'),
+            ('\tBFIX\t$BC9B, QINT, 1\t;[BW] punto de entrada documentado',
+             'FOUT4:\tLDWDI\tNZ9999\t\n',
+             '\tJSR\tFCOMP\t;IS NUMBER .GT. 999999.499 ?\n'),
+            ('\tBFIX\t$BCCC, INT, 1\t;[BW] punto de entrada documentado',
+             '\tCLC\t\n',
+             '\tADCI\t3*ADDPRC+7\t;SHOULD NUMBER BE PRINTED IN E NOTATION?\n'),
+            ):
+        _rep(_antes + _despues, _antes + _bfix + "\n" + _despues)
 
 open(OUT, "w").write(result)
 print(f"avisos: {len(warn)}")
