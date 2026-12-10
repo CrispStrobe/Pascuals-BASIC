@@ -130,6 +130,35 @@ test('#1 LOAD"X",8,1 in a program leaves 45/46 alone and goes on', () => {
   return [/AFTER 1 -1/.test(out) && !/ERROR/.test(out), out];
 });
 
+// ---------------- upstream #2: STOP ($FFE1) leaves $DC00 alone ----------------
+test('#2 $DC00 after STOP, at rest and after POKE 56320,255 (issue program)', () => {
+  const out = m.run(`10 for i=0 to 14:read b:poke 49408+i,b:next
+20 data 169,255,141,0,220,32,225,255,173,0,220,141,0,192,96
+30 sys 49408:print "after stop:";peek(49152)
+40 print "idle read:";peek(56320)
+50 poke 56320,255:print "basic:";peek(56320)`.toUpperCase());
+  // Line 50 races with the keyboard scan in the IRQ, which selects row 7
+  // ($7F) 60 times a second on a stock C64 too, so it is checked below by
+  // counting rather than by one read.
+  return [/AFTER STOP: 255/.test(out) && /IDLE READ: 127/.test(out) && /BASIC: (255|127)/.test(out), out];
+});
+test('#2 POKE 56320,255 then PEEK(56320) in BASIC reads 255 unless an IRQ intervenes', () => {
+  // Before the fix every read gave the keyboard row (0, later 127): BASIC
+  // calls STOP between statements. Now only the 60 Hz scan can intervene
+  // (stock ROMs on the same core: about 80 of 100; these ROMs: about 50).
+  const out = m.run('10 FOR I=1 TO 100: POKE 56320,255: IF PEEK(56320)=255 THEN N=N+1\n20 NEXT: PRINT "N=";N');
+  const n = Number((/N= (\d+)/.exec(out) || [])[1]);
+  return [n >= 25, out];
+});
+test('#2 RUN/STOP still breaks a running program', () => {
+  m.type('NEW\r'); m.waitReady(200); m.clear();
+  m.type('10 GOTO 10\r'); m.type('RUN\r'); m.frames(20);
+  m.M._bw_key_down(m.h, 0x03); m.frames(10); m.M._bw_key_up(m.h, 0x03);
+  const ok = m.waitReady(300);
+  const t = m.text().split('\n').filter(r => r.trim()).join(' | ');
+  return [ok && /BREAK IN 10/.test(t), t];
+});
+
 // ---------------- general regressions ----------------
 const progs = [
   ['FOR/NEXT with STEP', '10 FOR I=10 TO 1 STEP -3: PRINT I;: NEXT: PRINT', ' 10  7  4  1'],

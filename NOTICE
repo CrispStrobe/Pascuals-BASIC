@@ -86,3 +86,6 @@ Changes in this fork
     types LOAD"*",8,1) overwrote its own lines. A LOAD with a non-zero
     secondary address inside a program still leaves the pointers alone.
     Upstream issue #1. (src/kernal.s: BLOAD)
+  * Upstream issue #2 ($DC00 after STOP) is fixed by the STOP rewrite
+    above (STOP reads $91 and no longer writes CIA1 port A);
+    tests/test_bw_fixes.mjs now checks it with the issue's own program.
