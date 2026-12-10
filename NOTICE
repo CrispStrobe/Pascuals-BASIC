@@ -113,3 +113,14 @@ Changes in this fork
     routines, not at the C64 addresses ($E38B, $A483, ...), which hold other
     code here. To make room, the PI/2, 2*PI and 1/4 constants moved to the
     end of BASIC's $E000 tail. (src/translate.py)
+  * Eight of the documented BASIC maths entry points answer at their C64
+    addresses: AYINT $B1BF, GIVAYF $B391, FADD $B867, FMULT $BA28, FDIV
+    $BB0F, MOVFM $BBA2, MOVMF $BBD4 and FCOMP $BC5B hold a JMP to this
+    ROM's routine (BFIX in src/translate.py; the code before it jumps over
+    when it would run into it). FSUB, QINT, INT, LINPRT and FOUT do not fit.
+    To make room, nine 5-byte floating-point constants used only by address
+    (FONE, FHALF, SQRHLF, SQRTWO, NEGHLF, LOG2, LOGEB2, NZMIL, NZ0999) and
+    N32768 moved out of $A000-$BFFF into free gaps (end of the $E000 tail,
+    after the KERNAL ID, and three KERNAL pads); the IRQ's local @ack
+    became KIRQACK because a constant now sits before it.
+    (src/translate.py, src/kernal.s)

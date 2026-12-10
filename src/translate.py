@@ -606,6 +606,75 @@ if C64:
                "FR4:\t.byte 127 ;1/4\n\t.byte 0 \n\t.byte 0 \n\t.byte 0 \n\t.byte 0 \n")
     _rep(_consts, ";[BW] PI2, TWOPI y FR4: al final de la continuacion en $E000\n")
     result = result.rstrip("\n") + "\n" + _consts
+    # [BW] Constantes de coma flotante de 5 bytes que solo se usan por su
+    # direccion (LDWDI): salen del tramo $A000 para dejar sitio a los
+    # puntos de entrada en direcciones fijas. FONE y FHALF (con ZERO) van al
+    # final de la continuacion en $E000; el resto, a huecos del KERNAL
+    # (kernal.s, buscar "[BW] constante de BASIC").
+    _fpk = {}
+    _fpk['FONE'] = 'FONE:\t.byte 129 ; 1.0\n\t.byte 0 \n\t.byte 0 \n\t.byte 0 \n\t.byte 0 \n'
+    _fpk['FHALF'] = 'FHALF:\t.byte 128 ;1/2\n\t.byte 0 \nZERO:\t.byte 0 \n\t.byte 0 \n\t.byte 0 \n'
+    _fpk['SQRHLF'] = 'SQRHLF:\t.byte 128 ; SQR(0.5)\n\t.byte 53 \n\t.byte 4 \n\t.byte 243 \n\t.byte 52 \n'
+    _fpk['SQRTWO'] = 'SQRTWO:\t.byte 129 ; SQR(2.0)\n\t.byte 53 \n\t.byte 4 \n\t.byte 243 \n\t.byte 52 \n'
+    _fpk['NEGHLF'] = 'NEGHLF:\t.byte 128 ; -1/2\n\t.byte 128 \n\t.byte 0 \n\t.byte 0 \n\t.byte 0 \n'
+    _fpk['LOG2'] = 'LOG2:\t.byte 128 ; LN(2)\n\t.byte 49 \n\t.byte 114 \n\n\t.byte 23 \n\t.byte 248 \n'
+    _fpk['LOGEB2'] = 'LOGEB2:\t.byte 129 ;LOG(E) BASE 2.\n\t.byte 56 \n\t.byte 170 \n\t.byte 59 \n\t.byte 41 \n'
+    _fpk['NZMIL'] = 'NZMIL:\t.byte 158 ; 10^9\n\t.byte 110 \n\t.byte 107 \n\t.byte 40 \n\t.byte 0 \n'
+    _fpk['NZ0999'] = 'NZ0999:\t.byte 155 ; 99999999.9499\n\t.byte 62 \n\t.byte 188 \n\t.byte 31 \n\t.byte 253 \n'
+    _rep("N32768:\t.byte 144,128,0,0 ;-32768.\n", ";[BW] N32768: constante movida (kernal.s, $FFF6)\n")
+    for _l, _b in _fpk.items():
+        _rep(_b, ";[BW] " + _l + ": constante movida (ver arriba)\n")
+    result = result.rstrip("\n") + "\n" + _fpk['FONE'] + _fpk['FHALF']
+    # [BW] Puntos de entrada documentados de la aritmetica del BASIC (Mapping
+    # the C64): aqui las rutinas quedan mas abajo que en el C64, asi que en
+    # cada direccion documentada se pone un JMP a la rutina (BFIX, definido
+    # al principio del fuente). Si el codigo anterior sigue de largo, BFIX
+    # salta por encima (over=1). Cada BFIX esta en el ultimo limite de
+    # instruccion antes de su direccion; si el codigo se mueve, el ensamblado
+    # falla en el .assert del macro. Los que no caben en la ROM (FSUB, QINT,
+    # INT, LINPRT, FOUT) faltan.
+    result = (".macro BFIX dir, dest, over\n"
+              " .if over\n"
+              "  .assert * + 3 <= dir, error, \"BFIX: no cabe el salto\"\n"
+              "  jmp :+\n"
+              " .else\n"
+              "  .assert * <= dir, error, \"BFIX: el codigo anterior pasa de la direccion fija\"\n"
+              " .endif\n"
+              " .if dir - * > 0\n"
+              "  .res dir - *, $EA\n"
+              " .endif\n"
+              " jmp dest\n"
+              " .if over\n"
+              ":\n"
+              " .endif\n"
+              ".endmacro\n") + result
+    for _bfix, _antes, _despues in (
+            ('\tBFIX\t$B1BF, AYINT, 1\t;[BW] punto de entrada documentado',
+             '\tSBC\tSTREND+1\t\n',
+             '\nGIVAYF:\tLDXI\t0\t\n'),
+            ('\tBFIX\t$B391, GIVAYF, 1\t;[BW] punto de entrada documentado',
+             '\tCMP\tARYTAB\t\n',
+             '\tBEQ\tARYVAR\t;YEP.\nSVARGO:\tJSR\tDVARS\t;DO IT , AGAIN.\n'),
+            ('\tBFIX\t$B867, FADD, 1\t;[BW] punto de entrada documentado',
+             '\tLDWDI\tNEGHLF\t;ADD IN LAST CONSTANT.\n',
+             '\tJSR\tFADD\t\n\tPLA\t;GET EXPONENT BACK.\n'),
+            ('\tBFIX\t$BA28, FMULT, 1\t;[BW] punto de entrada documentado',
+             'MOVMF:\tJSR\tROUND\t\n',
+             '\tSTXY\tINDEX1\t\n\tLDYI\t3+ADDPRC\t\n'),
+            ('\tBFIX\t$BB0F, FDIV, 0\t;[BW] punto de entrada documentado',
+             'QINTRT:\tRTS\t\n',
+             'QINT1:\tTAY\t;PUT COUNT IN COUNTER.\n\tLDA\tFACSGN\t\n'),
+            ('\tBFIX\t$BBA2, MOVFM, 1\t;[BW] punto de entrada documentado',
+             '\tBVC\tFINC\t\n',
+             'FINE:\tLDA\tTENEXP\t\nFINE1:\tSEC\t\n'),
+            ('\tBFIX\t$BBD4, MOVMF, 1\t;[BW] punto de entrada documentado',
+             '\tINC\tDECCNT\t\n',
+             'FINDG1:\tJSR\tMUL10\t\n\tPLA\t;GET IT BACK.\n'),
+            ('\tBFIX\t$BC5B, FCOMP, 1\t;[BW] punto de entrada documentado',
+             '\tLDAI\t0\t\n',
+             '\tCPXI\t128\t;IS NUMBER .LT. 1.0 ?\n\tBEQ\tFOUT37\t;NO.\n'),
+            ):
+        _rep(_antes + _despues, _antes + _bfix + "\n" + _despues)
     # Delta C64: posicion de impresion (POS, TAB, coma) = columna del cursor
     # del editor ($D3, 211). El 198 del fuente era la del PET; en el C64 es
     # el contador del bufer de teclado, y POS(0) devolvia 0.

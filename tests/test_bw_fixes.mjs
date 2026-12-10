@@ -236,6 +236,31 @@ test('BASIC vectors $0300-$030B: all six can be wedged and chained', () => {
     `calls ${n.join(' ')} | ${out.replace(/\n/g, ' | ')} | ${err}`];
 });
 
+// ---------------- maths after the constants moved ----------------
+// The 5-byte constants of LOG/SQR/EXP/FOUT live in free gaps now and the
+// documented entry points ($B1BF AYINT, $B391 GIVAYF, $B867 FADD, $BA28
+// FMULT, $BB0F FDIV, $BBA2 MOVFM, $BBD4 MOVMF, $BC5B FCOMP) are trampolines.
+// Expected text: the original ROMs on the same core.
+test('maths: LOG SQR EXP SIN COS TAN ATN and number output', () => {
+  const out = m.run(`10 PRINT LOG(2);SQR(2);EXP(1);LOG(10)
+20 PRINT 1E9;123456789;999999999;99999999.9;1E10
+30 PRINT .5+.5;INT(2.5);-1/2;SQR(.5);2^.5
+40 PRINT SIN(1);COS(1);TAN(1);ATN(1);EXP(-1)
+50 PRINT 1/3;100000;12345.678;-0.001;3E-5;-32768;INT(-32768.5)`);
+  const want = ' .693147181  1.41421356  2.71828183  2.3\n0258509\n 1E+09  123456789  999999999  99999999.9\n  1E+10\n 1  2 -.5  .707106781  1.41421356\n .841470985  .540302306  1.55740772  .78\n5398163  .367879441\n .333333333  100000  12345.678 -1E-03  3\nE-05 -32768 -32769\nREADY.';
+  return [out === want, out];
+});
+test('documented maths entry points called by SYS', () => {
+  // GIVAYF ($B391) with A/Y = 0/100 -> FAC; MOVMF ($BBD4) -> $C100;
+  // MOVFM ($BBA2) from $C100; FMULT ($BA28) by the copy -> 10000; AYINT ($B1BF)
+  const code = [0xA9, 0, 0xA0, 100, 0x20, 0x91, 0xB3, 0xA2, 0x00, 0xA0, 0xC1, 0x20, 0xD4, 0xBB,
+    0xA9, 0x00, 0xA0, 0xC1, 0x20, 0xA2, 0xBB, 0xA9, 0x00, 0xA0, 0xC1, 0x20, 0x28, 0xBA, 0x20, 0xBF, 0xB1,
+    0xA5, 0x64, 0x8D, 0x10, 0xC1, 0xA5, 0x65, 0x8D, 0x11, 0xC1, 0x60];
+  code.forEach((b, i) => m.M._bw_mem_write(m.h, 0xC000 + i, b));
+  const out = m.run('10 SYS 49152: PRINT PEEK(49424)*256+PEEK(49425)');
+  return [/^ 10000$/m.test(out), out];
+});
+
 // ---------------- general regressions ----------------
 const progs = [
   ['FOR/NEXT with STEP', '10 FOR I=10 TO 1 STEP -3: PRINT I;: NEXT: PRINT', ' 10  7  4  1'],
