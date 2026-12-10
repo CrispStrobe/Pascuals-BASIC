@@ -2177,10 +2177,17 @@ BLOAD:  jsr BPARSE
         jsr $FFD5       ; LOAD via vector ILOAD (interceptable)
         bcc @lok
         jmp KIOERR      ; error de E/S
-@lok:   ; si SA=0 (programa BASIC), fijar VARTAB=fin y reenlazar
+@lok:   ; si SA=0 (programa BASIC), fijar VARTAB=fin y reenlazar.
+        ; [BW] En modo directo se hace con cualquier secundaria: LOAD"X",8,1
+        ; deja tambien 45/46 al final de lo cargado (comportamiento del C64
+        ; documentado; el autoarranque de VICE teclea LOAD"*",8,1). Con SA<>0
+        ; en modo programa no se toca nada (LOAD de codigo maquina).
         lda KSA
-        bne @lret
-        stx VARTAB      ; X/Y = fin+1 devuelto por KLOAD
+        beq @bas
+        lda CURLIN+1
+        cmp #$FF
+        bne @lret       ; programa y SA<>0: volver sin tocar punteros
+@bas:   stx VARTAB      ; X/Y = fin+1 devuelto por KLOAD
         sty VARTAB+1
         ; Guarda: si la carga relocalizada dejo menos de 2 bytes (longitud =
         ; VARTAB-TXTTAB < 2), el area de programa puede no tener un terminador

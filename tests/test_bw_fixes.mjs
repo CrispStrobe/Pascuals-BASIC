@@ -84,6 +84,52 @@ test('keyboard still works after the scan change', () => {
   return [/KEYS OK 5/.test(m.text()), m.text().split('\n').filter(r => r.trim()).join(' | ')];
 });
 
+// ---------------- upstream #1: LOAD"X",8,1 sets 45/46 in direct mode ----------------
+// The disk is replaced by a stub on the ILOAD vector ($0330) that "loads"
+// nothing and returns the end address in X/Y with C=0, as LOAD does. That is
+// enough to exercise what BASIC's LOAD does after the KERNAL LOAD (VARTAB,
+// relink, CLR), which is where the bug was.
+const LOADPROG = `10 A=1: B=2: C$="XYZ"
+20 DIM D(20)
+30 FOR I=0 TO 20: D(I)=I: NEXT
+40 GOSUB 100: PRINT "DONE";A+B+D(20)
+50 END
+100 PRINT "SUB";: RETURN`;
+const vartab = () => m.peek(45) + 256 * m.peek(46);
+const ILOAD = [m.peek(0x0330), m.peek(0x0331)];
+const unStub = () => ILOAD.forEach((b, i) => m.M._bw_mem_write(m.h, 0x0330 + i, b));
+function loadStub(end) {
+  // LDX #<end : LDY #>end : CLC : RTS at $C000, ILOAD -> $C000
+  [0xA2, end & 255, 0xA0, end >> 8, 0x18, 0x60].forEach((b, i) => m.M._bw_mem_write(m.h, 0xC000 + i, b));
+  m.M._bw_mem_write(m.h, 0x0330, 0x00); m.M._bw_mem_write(m.h, 0x0331, 0xC0);
+}
+function typedProgram() {
+  m.type('NEW\r'); m.waitReady(200); m.clear();
+  for (const line of LOADPROG.split('\n')) m.type(line + '\r');
+  const end = vartab();
+  const bytes = []; for (let a = 0x0801; a < end; a++) bytes.push(m.peek(a));
+  m.type('NEW\r'); m.waitReady(200);
+  bytes.forEach((b, i) => m.M._bw_mem_write(m.h, 0x0801 + i, b));
+  return end;
+}
+for (const sa of ['', ',1', ',2'])
+  test(`#1 LOAD"X",8${sa} in direct mode sets 45/46 to the end of the load`, () => {
+    const end = typedProgram();
+    loadStub(end);
+    m.clear(); m.type(`LOAD"X",8${sa}\r`); m.waitReady();
+    const vt = vartab();
+    m.clear(); m.type('RUN\r'); m.waitReady();
+    const out = m.text().split('\n').filter(r => r.trim()).join(' | ');
+    m.type('NEW\r'); m.waitReady(200); unStub();
+    return [vt === end && /SUBDONE 23/.test(out) && !/ERROR/.test(out), `end=${end} 45/46=${vt} | ${out}`];
+  });
+test('#1 LOAD"X",8,1 in a program leaves 45/46 alone and goes on', () => {
+  loadStub(0xC123);
+  const out = m.run('10 V=PEEK(45)+256*PEEK(46): IF A=0 THEN A=1: LOAD"X",8,1\n20 PRINT "AFTER";A;V=PEEK(45)+256*PEEK(46)');
+  unStub();
+  return [/AFTER 1 -1/.test(out) && !/ERROR/.test(out), out];
+});
+
 // ---------------- general regressions ----------------
 const progs = [
   ['FOR/NEXT with STEP', '10 FOR I=10 TO 1 STEP -3: PRINT I;: NEXT: PRINT', ' 10  7  4  1'],

@@ -79,3 +79,10 @@ Changes in this fork
       character); the quote-mode flag $D4 toggles between 0 and 1;
       CHR$(8)/CHR$(9) lock/unlock SHIFT+C= ($0291 bit 7).
     (src/kernal.s; src/translate.py: ISCNTC -> KBSTOP)
+  * LOAD from direct mode sets the start of variables (45/46) to the end of
+    what it loaded, relinks and clears the variable pointers with any
+    secondary address, not only with 0. LOAD"X",8,1 left 45/46 at $0803, so
+    the first variables of a BASIC program loaded that way (VICE's autostart
+    types LOAD"*",8,1) overwrote its own lines. A LOAD with a non-zero
+    secondary address inside a program still leaves the pointers alone.
+    Upstream issue #1. (src/kernal.s: BLOAD)
