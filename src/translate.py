@@ -572,6 +572,40 @@ if C64:
          ".res $BFF0 - *, 0\n"
          "PBASID:\t.byte \"PBAS\", PB_VERSION, 0\t;[BW] identificacion (README)\n"
          "\n.org $E000  ;[C64]")
+    # [BW] Vectores del BASIC en RAM, $0300-$030B (Mapping the C64): IERROR
+    # (error, X = numero), IMAIN (bucle principal), ICRNCH (tokenizar la
+    # linea), IQPLOP (LIST de un token, A = byte con sus flags), IGONE
+    # (ejecutar una sentencia) e IEVAL (evaluar un termino). El BASIC entra
+    # en cada rutina por JMP (vector), y INIT los pone apuntando al cuerpo
+    # de la rutina, asi que un programa puede engancharlos y encadenar.
+    for _lab, _vec, _old in (
+            ("ERROR", 768, "ERROR:  \n"),
+            ("MAIN", 770, "MAIN:\tJSR\tINLIN\t"),
+            ("CRUNCH", 772, "CRUNCH:\tLDX\tTXTPTR\t"),
+            ("QPLOP", 774, "QPLOP:\tBPL\tPLOOP\t"),
+            ("GONE", 776, "GONE:\tJSR\tCHRGET\t"),
+            ("EVAL", 778, "EVAL:\tCLR\tVALTYP\t")):
+        _rep(_old, _lab + ":\tJMP\t(" + str(_vec) + ")\t;[BW] vector en RAM\n"
+             + _lab + "V" + _old[len(_lab):])
+    result = result.rstrip("\n") + (
+         "\n;[BW] valores iniciales de $0300-$030B (los copia INIADR)\n"
+         "BVECS:\t.word ERRORV, MAINV, CRUNCHV, QPLOPV, GONEV, EVALV\n")
+    _rep("\tSTWD\tADRAY2\t\n\tRTS\t\n",
+         "\tSTWD\tADRAY2\t\n"
+         "\tLDXI\t11\t;[BW] vectores del BASIC $0300-$030B\n"
+         "INIVEC:\tLDA\tBVECS,X\t\n"
+         "\tSTA\t768,X\t\n"
+         "\tDEX\t\n"
+         "\tBPL\tINIVEC\t\n"
+         "\tRTS\t\n")
+    # Sitio para esos JMP en el tramo $A000: las constantes PI/2, 2*PI y 1/4
+    # de SIN/COS/TAN (datos, solo se usan por su direccion) pasan al final
+    # de la continuacion en $E000.
+    _consts = ("PI2:\t.byte 129 ;PI/2\n\t.byte 73 \n\t.byte 15 \n\t.byte 219-ADDPRC \n\t.byte 162 \n"
+               "TWOPI:\t.byte 131 ;2*PI.\n\t.byte 73 \n\t.byte 15 \n\t.byte 219-ADDPRC \n\t.byte 162 \n"
+               "FR4:\t.byte 127 ;1/4\n\t.byte 0 \n\t.byte 0 \n\t.byte 0 \n\t.byte 0 \n")
+    _rep(_consts, ";[BW] PI2, TWOPI y FR4: al final de la continuacion en $E000\n")
+    result = result.rstrip("\n") + "\n" + _consts
     # Delta C64: posicion de impresion (POS, TAB, coma) = columna del cursor
     # del editor ($D3, 211). El 198 del fuente era la del PET; en el C64 es
     # el contador del bufer de teclado, y POS(0) devolvia 0.

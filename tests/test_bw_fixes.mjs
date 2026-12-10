@@ -209,6 +209,33 @@ test('LIST shows pi typed inside quotes as pi', () => {
   return [ok, row.slice(40, 60).map(v => v.toString(16)).join(' ')];
 });
 
+// ---------------- BASIC RAM vectors $0300-$030B ----------------
+// IERROR IMAIN ICRNCH IQPLOP IGONE IEVAL: BASIC enters each routine through
+// its vector, so a wedge that counts its calls and jumps on to the old value
+// sees every one of them, and BASIC keeps working.
+test('BASIC vectors $0300-$030B: all six can be wedged and chained', () => {
+  const W = 0xC000, CNT = 0xC0F0, OLD = 0xC0E0;
+  for (let k = 0; k < 6; k++) {
+    const h = W + 16 * k;
+    // PHP PHA INC CNT+k PLA PLP JMP (OLD+2k)
+    [0x08, 0x48, 0xEE, (CNT + k) & 255, (CNT + k) >> 8, 0x68, 0x28, 0x6C, (OLD + 2 * k) & 255, (OLD + 2 * k) >> 8]
+      .forEach((b, i) => m.M._bw_mem_write(m.h, h + i, b));
+    m.M._bw_mem_write(m.h, CNT + k, 0);
+    m.M._bw_mem_write(m.h, OLD + 2 * k, m.peek(0x0300 + 2 * k));
+    m.M._bw_mem_write(m.h, OLD + 2 * k + 1, m.peek(0x0301 + 2 * k));
+  }
+  const saved = [...Array(12)].map((_, i) => m.peek(0x0300 + i));
+  for (let k = 0; k < 6; k++) { m.M._bw_mem_write(m.h, 0x0300 + 2 * k, (W + 16 * k) & 255); m.M._bw_mem_write(m.h, 0x0301 + 2 * k, (W + 16 * k) >> 8); }
+  const out = m.run('10 PRINT "V";1+2\n20 LIST 10');
+  m.clear(); m.type('PRINT 1/0\r'); m.waitReady();
+  const err = m.text().split('\n').filter(r => r.trim()).join(' | ');
+  const n = [...Array(6)].map((_, k) => m.peek(CNT + k));
+  saved.forEach((b, i) => m.M._bw_mem_write(m.h, 0x0300 + i, b));
+  const inRom = saved.every((b, i) => i % 2 === 0 || b >= 0xA0);
+  return [n.every(c => c > 0) && /V 3/.test(out) && /10 PRINT "V";1\+2/.test(out) && /DIVISION BY ZERO/.test(err) && inRom,
+    `calls ${n.join(' ')} | ${out.replace(/\n/g, ' | ')} | ${err}`];
+});
+
 // ---------------- general regressions ----------------
 const progs = [
   ['FOR/NEXT with STEP', '10 FOR I=10 TO 1 STEP -3: PRINT I;: NEXT: PRINT', ' 10  7  4  1'],

@@ -105,3 +105,11 @@ Changes in this fork
     and the SHIFT graphics of + - @ * pound and the up arrow ($DB, $DD,
     $BA, $C0, $A9, pi $DE). (src/kernal.s: KSC2P, KCHRIN, KSCROUT,
     KEYTABS, KEYTABC)
+  * BASIC RAM vectors $0300-$030B (IERROR, IMAIN, ICRNCH, IQPLOP, IGONE,
+    IEVAL): BASIC now enters the error handler, the main loop, the
+    tokeniser, LIST's token printer, statement execution and term
+    evaluation through JMP (vector), and INIT sets them, so programs can
+    wedge and chain them. Their power-on values point at this ROM's own
+    routines, not at the C64 addresses ($E38B, $A483, ...), which hold other
+    code here. To make room, the PI/2, 2*PI and 1/4 constants moved to the
+    end of BASIC's $E000 tail. (src/translate.py)
