@@ -51,8 +51,7 @@ KMATRIX = $0293         ; matriz del teclado (8 bytes; zona RS232, sin uso aqui)
 
 SCREEN  = $0400
 COLOR   = $D800
-wpsym   = $E38E
-EXIGNT  = $E36A     ; [BW] texto del BASIC, delante de la entrada $E37B     ; [BW] tabla de la cinta, entre las entradas $E38B y $E394
+wpsym   = $E38E     ; [BW] tabla de la cinta, entre las entradas $E38B y $E394
 
 .org $E200              ; tras la continuacion del BASIC
 
@@ -158,7 +157,15 @@ KCINT:
         sta KSHIFT
         sta KBLON
         sta KBLSW
-        sta KLMASK
+        beq :+          ; [BW] (Z=1, A=0) salta las entradas $E264 y $E26B
+FIJA $E264
+        jmp COS         ; [BW] entrada documentada $E264 (COS del BASIC)
+; READST ($FFB7): devolver el estado de E/S del kernal (ST). (Aqui por espacio)
+KREADST:lda KSTATUS
+        rts
+FIJA $E26B
+        jmp SIN         ; [BW] entrada documentada $E26B (SIN del BASIC)
+:       sta KLMASK
         sta KRPT
         sta KLLEN
         sta KLPOS
@@ -183,20 +190,7 @@ KCHROUT:
         lda KDFLTO
         cmp #$04
         bcc KSCRPL
-        txa
-        pha
-        tya
-        pha
-        tsx
-        lda $0103,X     ; A original (pila: Y@+1, X@+2, A@+3)
-        jsr KCIOUT      ; CIOUT (envio diferido); destruye X/Y, restaurados al salir
-        pla
-        tay
-        pla
-        tax
-        pla
-        clc
-        rts
+        jmp KCHRSER     ; [BW] el envio por el bus esta en el tramo principal
 KSCRPL: pla
 ; KSCROUT ($E716): escribe el caracter A en la pantalla, sin mirar el
 ; dispositivo de salida. Conserva A, X e Y.
@@ -224,6 +218,8 @@ KSCROUT:
         bcs @q0
         inc KQTSW
 @q0:    jmp @ok1        ; la comilla se imprime normal
+FIJA $E2B4
+        jmp TAN      ; [BW] entrada documentada $E2B4
 @noq:   cmp #$8D        ; SHIFT+RETURN: retorno de carro
         bne @no8d
         jmp @cr
@@ -271,6 +267,10 @@ KSCROUT:
         cmp #$09        ; [BW] CHR$(9): unlock it
         bne @jd8
         lda #$00
+        jmp :+          ; [BW] salta la entrada fija $E30E
+FIJA $E30E
+        jmp ATN      ; [BW] entrada documentada $E30E
+:
         .byte $2C       ; (BIT abs: skip the next LDA)
 @lk:    lda #$80
         sta $0291
@@ -316,11 +316,6 @@ KSCROUT:
 ; (arranque en frio, destino de $A000): un JMP a la rutina de esta ROM en
 ; cada una (aqui el BASIC esta en otro sitio). Entre medias, tablas que
 ; caben justas. Nada cae aqui: lo anterior acaba en JMP.
-; Delante, en el hueco que queda, el texto "?EXTRA IGNORED" del INPUT del
-; BASIC (solo por su direccion; EXIGNT se define arriba con su valor, una
-; etiqueta aqui cortaria el ambito de las locales de KSCROUT).
-        .assert * = EXIGNT, error, "EXIGNT se ha movido"
-        .byte "?EXTRA IGNORED",13,10,0
 FIJA $E37B
         jmp READY
         ; RVS ON, RVS OFF, minusculas, mayusculas, RETURN, derecha, abajo,
@@ -1439,9 +1434,6 @@ KVECTOR:
 ; ------------------------------------------------------------
 ; Rutinas de la tabla de saltos que no dependen del bus IEC.
 ; ------------------------------------------------------------
-; READST ($FFB7): devolver el estado de E/S del kernal (ST).
-KREADST:lda KSTATUS
-        rts
 
 ; SETTMO ($FFA2): A = flag de timeout IEEE. Solo lo almacena en KTIMOUT;
 ; en el C64 de serie lo consulta el cartucho IEEE-488, no el bus serie.
@@ -3977,6 +3969,24 @@ SINCON = *
         .byte 161,84,70,143,19, 143,82,67,137,205
 
 MRECORD:.byte $0D,"PRESS RECORD & PLAY ON TAPE",0
+; [BW] texto del INPUT del BASIC (solo por su direccion, con STROUT)
+EXIGNT: .byte "?EXTRA IGNORED",13,10,0
+; [BW] CHROUT a un dispositivo serie (salida por defecto >= 4): el byte va
+; por CIOUT (envio diferido). Conserva A, X e Y. (Aqui por espacio.)
+KCHRSER:txa
+        pha
+        tya
+        pha
+        tsx
+        lda $0103,X     ; A original (pila: Y@+1, X@+2, A@+3)
+        jsr KCIOUT      ; CIOUT (envio diferido); destruye X/Y, restaurados al salir
+        pla
+        tay
+        pla
+        tax
+        pla
+        clc
+        rts
 
 .org $FCE2
 
@@ -4168,11 +4178,11 @@ KRTIX:  pla
 ; build aborta si esta crece hasta aqui (SOLAPE en c64_build.py).
 .org $E1C0
 KROMID: .byte "PKRN", PB_VERSION, 0
-; [BW] constante de BASIC (5 bytes, solo por su direccion), en hueco libre
-SQRHLF = *
-        .byte 128,53,4,243,52
-SQRTWO = *
-        .byte 129,53,4,243,52
+; [BW] $E1D4 (57812): lee los parametros de LOAD/SAVE del texto del BASIC
+; ("nombre",dispositivo,secundaria; SETNAM/SETLFS). Los programas hacen
+; SYS57812"NOMBRE",8,1 y luego llaman a LOAD/SAVE. Es BPARSE (+ KDIRMSG).
+FIJA $E1D4
+        jmp BPARSE
 .assert * <= $E1DE, error, "KROMID: la version no cabe antes de $E1DE"
 
 .org $E1DE

@@ -551,12 +551,7 @@ if C64:
     # Las rutinas nuevas van al final de la continuacion en $E000 (el tramo
     # $A000 acaba en el bloque de identificacion de $BFF0, ver mas abajo).
     result = result.rstrip("\n") + (
-         "\n;[C64] destino de ADRAY1: FAC -> entero con signo en A (alto) / Y (bajo)\n"
-         "FACAY:\tJSR\tAYINT\t\n"
-         "\tLDA\tFACMO\t\n"
-         "\tLDY\tFACLO\t\n"
-         "\tRTS\t\n"
-         ";[C64] INIT: vectores ADRAY1/ADRAY2\n"
+         "\n;[C64] INIT: vectores ADRAY1/ADRAY2 (FACAY: al final del tramo $A000)\n"
          "INIADR:\tLDWDI\tFACAY\t\n"
          "\tSTWD\tADRAY1\t\n"
          "\tLDWDI\tGIVAYF\t\n"
@@ -649,7 +644,7 @@ if C64:
     _j = result.index("\n", result.index("\t.byte 0", result.index("\t.byte 0", result.index("\t.byte 0", _j) + 1) + 1)) + 1
     result = result[:_i] + ";[BW] expcon (ADDPRC=0, sin uso) quitada\n" + result[_j:]
     # [BW] El texto "?EXTRA IGNORED" (con CR LF y el cero final; solo se
-    # usa por su direccion, con STROUT): igual (kernal.s, delante de $E37B).
+    # usa por su direccion, con STROUT): igual (kernal.s, EXIGNT).
     _rep('EXIGNT:\tDT "?EXTRA IGNORED" \n\tACRLF\t\n\t.byte 0 \n',
          ";[BW] EXIGNT: texto movido al KERNAL (kernal.s)\n")
     # [BW] Puntos de entrada documentados de la aritmetica del BASIC (Mapping
@@ -819,6 +814,11 @@ if C64:
     _rep("ERROR:\tJMP\t(768)\t;[BW] vector en RAM\n",
          "ERROR:\tJMP\tERRNV\t;[BW] numero del C64 en X y por el vector ($0300)\n")
     _rep("\n.assert * <= $BFF0, error,",
+         "\n;[C64] destino de ADRAY1: FAC -> entero con signo en A (alto) / Y (bajo)\n"
+         "FACAY:\tJSR\tAYINT\t;[BW] (aqui desde la continuacion en $E000, por espacio)\n"
+         "\tLDA\tFACMO\t\n"
+         "\tLDY\tFACLO\t\n"
+         "\tRTS\t\n"
          "\nERRNV:\tTXA\t;[BW] desplazamiento (par) -> numero de error del C64\n"
          "\tLSR\tA\t\n"
          "\tADCI\t10\t;(C=0: el desplazamiento es par)\n"
@@ -844,6 +844,8 @@ if C64:
               'TRYAGN:\tDT "?REDO FROM START" \n\tACRLF\t\n\t.byte 0 \n' + _errcv)
     _rep("FPWRRT:\tRTS\t;ALL DONE.\n",
          "FPWRRT:\tRTS\t;ALL DONE.\n"
+         "SQRHLF:\t.byte 128,53,4,243,52\t;[BW] SQR(0.5) (desde la isla de $E1C0, por espacio)\n"
+         "SQRTWO:\t.byte 129,53,4,243,52\t;[BW] SQR(2.0)\n"
          "\tBFIX\t$BDCD, LINPRT, 0\t;[BW] punto de entrada documentado\n"
          "RMULZC:\t.byte 152,53,68,122\t;[BW] (aqui por espacio)\n"
          "RADDZC:\t.byte 104,40,177,70,32\t;[BW] 32: quinto byte, como antes\n"
@@ -983,6 +985,9 @@ if C64:
             ('\tBFIX\t$BCF3, FIN, 1\t;[BW] punto de entrada documentado',
              '\tTAX\t;PUT INTO ACCX.\n',
              '\tLDAI\t2\t;NO E NOTATION.\n'),
+            ('\tBFIX\t$E097, RND, 1\t;[BW] punto de entrada documentado',
+             '\tSTA\tUSRPOK\t\n',
+             '\tLDWDI\tFCERR\t\n'),
             ):
         _rep(_antes + _despues, _antes + _bfix + "\n" + _despues)
 
