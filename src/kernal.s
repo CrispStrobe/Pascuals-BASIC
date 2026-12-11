@@ -536,7 +536,16 @@ KGETIN: lda KDFLTN
         ldx KNDX
         beq @fin
         sei
-        lda KBUF
+        jmp :+          ; [BW] salta las entradas $E50C/$E510
+FIJA $E50C
+; [BW] $E50C (58636): pone el cursor en la fila X, columna Y (la parte
+; "fijar" de PLOT); $E510 (58640): lo pone segun 214/211 (POKE214,F:
+; POKE211,C:SYS58640). Entradas internas que usan muchos programas.
+        stx KROW
+        sty KCOL
+FIJA $E510
+        jmp KE56C
+:       lda KBUF
         sta KTMP3
         ldx #$00
 @sh:    lda KBUF+1,X
@@ -553,25 +562,24 @@ KGETIN: lda KDFLTN
         lda KTMP3       ; A = caracter (Z=0 salvo char NUL; 0 si vacio)
         rts
 
-; X = indice 0-63 -> A = PETSCII segun modificadores (preserva Y).
-; Prioridad: CTRL > C= > SHIFT > normal.
-KXLATE:
-        lda KCTRL
-        bne @ct
-        lda KCBM
-        bne @cb
-        lda KSHIFT
-        bne @sh
-        lda KEYTAB,X
-        rts
-@ct:    lda KEYTABT,X
-        rts
-@cb:    lda KEYTABC,X
-        rts
-@sh:    lda KEYTABS,X
-        rts
 
 
+; SETTIM ($FFDB): fijar el reloj jiffy (A/X/Y = medio/...)
+KSETTIM:
+        sei
+        sta KTIME+2
+        stx KTIME+1
+        sty KTIME
+        cli
+        rts
+; RDTIM ($FFDE): leer el reloj jiffy
+KRDTIM:
+        sei
+        lda KTIME+2
+        ldx KTIME+1
+        ldy KTIME
+        cli
+        rts
 FIJA $E544
 ; ------------------------------------------------------------
 ; CLS ($E544, entrada interna conocida): limpiar pantalla y cursor a (0,0). Conserva el color de
@@ -624,30 +632,31 @@ KSCNKEY:
         lda #$7F        ; [BW] leave row 7 selected ($7F), as the documented
         sta $DC00       ; C64 KERNAL does: PEEK(56320) then reads joystick 2
         ; --- estado de shift: LSHIFT col1/bit7, RSHIFT col6/bit4 ---
-        lda #$00
-        sta KSHIFT
+        ldx #$00
         lda KMATRIX+1
         and #$80
         beq @nols
-        inc KSHIFT
+        inx
 @nols:  lda KMATRIX+6
         and #$10
         beq @nors
-        inc KSHIFT
-@nors:
-        ; --- CTRL (col7 bit2) y C= (col7 bit5) ---
-        lda #$00
-        sta KCTRL
-        sta KCBM
+        inx
+@nors:  stx KSHIFT
+        ; --- CTRL (col7 bit2) y C= (col7 bit5): 0 o 1 ---
         lda KMATRIX+7
-        and #$04
-        beq @noctrl
-        inc KCTRL
-@noctrl: lda KMATRIX+7
-        and #$20
-        beq @nocbm
-        inc KCBM
-@nocbm:
+        lsr a
+        lsr a
+        lsr a           ; C = bit 2
+        lda #$00
+        rol a
+        sta KCTRL
+        lda KMATRIX+7
+        asl a
+        asl a
+        asl a           ; C = bit 5
+        lda #$00
+        rol a
+        sta KCBM
         ; --- SHIFT+C= conmuta el caso (deteccion de flanco), salvo con el
         ;     bit 7 de $0291 (657) a 1, como en el C64 ---
         bit $0291
@@ -807,6 +816,10 @@ KSETNAM:
         stx KFNADR
         sty KFNADR+1
         rts
+tm_off: lda $01
+        ora #$20            ; motor parado
+        sta $01
+        rts
 FIJA $E716
 ; $E716 (59158, entrada interna conocida): escribir A en la pantalla
 KE716:  jmp KSCROUT
@@ -957,13 +970,7 @@ KCHRIN: lda KDFLTN
         ldx #$00        ; X = longitud en KLINE
         stx KLQ         ; fuera de comillas al empezar
         ldy KLSTRT2
-@cp1:   lda (KVPTR),Y
-        jsr KSC2P
-@k1:    sta KLINE,X
-        inx
-        iny
-        cpy #40
-        bcc @cp1
+        jsr @copy
         ; ¿hay fila de continuacion? (KSROW+1<=24 y su KLNK no es inicio)
         lda KSROW
         cmp #24
@@ -979,29 +986,27 @@ KCHRIN: lda KDFLTN
         bcc @c2
         inc KVPTR+1
 @c2:    ldy #$00
-@cp2:   lda (KVPTR),Y
-        jsr KSC2P
-@k2:    sta KLINE,X
-        inx
-        iny
-        cpy #40
-        bcc @cp2
-@strip: ; quitar blancos finales ($20) de KLINE[0..X-1]
-        cpx #$00
-        beq @hecho
+        jsr @copy
+@strip: ; quitar blancos finales ($20) de KLINE[0..X-1] (X <= 80)
 @st1:   dex
+        bmi @st2        ; toda blanca
         lda KLINE,X
         cmp #$20
-        bne @st2
-        cpx #$00
-        bne @st1
-        ldx #$00        ; toda blanca
-        beq @hecho
+        beq @st1
 @st2:   inx             ; X = longitud sin blancos finales
-@hecho: stx KLLEN
+        stx KLLEN
         lda #$00
         sta KLPOS
         jmp @servir
+; copiar la fila KVPTR desde la columna Y hasta la 39 a KLINE+X (PETSCII)
+@copy:  lda (KVPTR),Y
+        jsr KSC2P
+        sta KLINE,X
+        inx
+        iny
+        cpy #40
+        bcc @copy
+        rts
 
 ; tabla con shift
 KEYTABS:
@@ -1142,7 +1147,6 @@ KBSTOP: jsr $FFE1
 
 ; [BW] control messages (moved here from the LOAD/SAVE code for space)
 MSRCH0: .byte $0D,"SEARCHING",0
-MSRCH:  .byte " FOR ",0     ; [BW] "SEARCHING" + " FOR " + nombre
 MLOAD:  .byte $0D,"LOADING",0
 MVERIF: .byte $0D,"VERIFYING",0
 
@@ -1183,6 +1187,29 @@ KPLOT:  bcc @set
 ; SETMSG ($FF90): A = flags de mensajes del kernal
 KSETMSG:
         sta KMSGFL
+        rts
+; ------------------------------------------------------------
+; Andamiaje de E/S (fase 1 IEC): gestion de estado, sin bus todavia.
+; ------------------------------------------------------------
+; SETLFS ($FFBA): A=fichero logico, X=dispositivo, Y=direccion secundaria
+KSETLFS:
+        sta KLA
+        stx KFA
+        sty KSA
+        rts
+; IOBASE ($FFF3): X/Y = base de E/S (CIA1 = $DC00)
+KIOBASE:
+        ldx #$00
+        ldy #$DC
+        rts
+; SCREEN ($FFED): X=columnas, Y=filas
+KSCREEN:
+        ldx #40
+        ldy #25
+        rts
+tm_on:  lda $01
+        and #$DF            ; motor en marcha
+        sta $01
         rts
 FIJA $E9FF
 ; KCLRLN ($E9FF): borra la fila X (0-24) de la pantalla con espacios y
@@ -1344,14 +1371,6 @@ tp_show:
         ora #$10
         sta $D011
         rts
-tm_off: lda $01
-        ora #$20            ; motor parado
-        sta $01
-        rts
-tm_on:  lda $01
-        and #$DF            ; motor en marcha
-        sta $01
-        rts
 
 
 
@@ -1439,32 +1458,6 @@ KVECTOR:
 ; en el C64 de serie lo consulta el cartucho IEEE-488, no el bus serie.
 KSETTMO:
         sta KTIMOUT
-        rts
-; SCREEN ($FFED): X=columnas, Y=filas
-KSCREEN:
-        ldx #40
-        ldy #25
-        rts
-; IOBASE ($FFF3): X/Y = base de E/S (CIA1 = $DC00)
-KIOBASE:
-        ldx #$00
-        ldy #$DC
-        rts
-; SETTIM ($FFDB): fijar el reloj jiffy (A/X/Y = medio/...)
-KSETTIM:
-        sei
-        sta KTIME+2
-        stx KTIME+1
-        sty KTIME
-        cli
-        rts
-; RDTIM ($FFDE): leer el reloj jiffy
-KRDTIM:
-        sei
-        lda KTIME+2
-        ldx KTIME+1
-        ldy KTIME
-        cli
         rts
 ; CLRCHN ($FFCC): canales de E/S a por defecto (teclado in, pantalla out)
 KCLRCHN:
@@ -1908,15 +1901,6 @@ KACPTR: php                 ; sin IRQ durante el byte; al salir se
         rts
 
 
-; ------------------------------------------------------------
-; Andamiaje de E/S (fase 1 IEC): gestion de estado, sin bus todavia.
-; ------------------------------------------------------------
-; SETLFS ($FFBA): A=fichero logico, X=dispositivo, Y=direccion secundaria
-KSETLFS:
-        sta KLA
-        stx KFA
-        sty KSA
-        rts
 ; buscar el fichero logico A en la tabla LAT; C=1 y X=indice si esta,
 ; C=0 si no esta
 KFINDFL:
@@ -2086,10 +2070,17 @@ KCHE3:  lda #$03
         tax
         tya
 ; [BW] KERRX: salida de error de E/S del KERNAL (A = numero de error). Como
-; en el C64, deja los canales por defecto (CLRCHN) y vuelve con C=1.
+; en el C64, deja los canales por defecto (CLRCHN), escribe "I/O ERROR #n"
+; si los mensajes de error estan activos (bit 6 de $9D, SETMSG) y vuelve
+; con C=1.
 KERRX:  pha
         jsr KCLRCHN
+        bit KMSGFL
+        bvc @q
         pla
+        pha
+        jsr KIOMS
+@q:     pla
         sec
         rts
 
@@ -2099,11 +2090,7 @@ KERRX:  pha
 ; CHKCOM/FRMEVL/FRESTR) y nuestras primitivas del kernal.
 ; ------------------------------------------------------------
 ; OPEN lfn [,dispositivo [,secundaria [,"nombre"]]]
-BOPEN:  lda #$01
-        sta KFA         ; dispositivo por defecto = 1 (cinta)
-        lda #$00
-        sta KSA         ; secundaria por defecto = 0
-        sta KFNLEN      ; sin nombre
+BOPEN:  jsr BDEFS       ; dispositivo 1, secundaria 0, sin nombre
         jsr GETBYT      ; fichero logico -> X (flags sobre el terminador)
         stx KLA
         beq @go
@@ -2121,6 +2108,14 @@ BOPEN:  lda #$01
         bcs @err
         rts
 @err:   jmp KIOERR      ; A = codigo de error del kernal -> mensaje largo
+; [BW] valores por defecto de OPEN/LOAD/SAVE: dispositivo 1 (cinta),
+; secundaria 0, sin nombre. Vuelve con A = 0.
+BDEFS:  lda #$01
+        sta KFA
+        lda #$00
+        sta KSA
+        sta KFNLEN
+        rts
 ; CLOSE lfn
 BCLOSE: jsr GETBYT      ; fichero logico -> X
         txa
@@ -2133,11 +2128,7 @@ BCLOSE: jsr GETBYT      ; fichero logico -> X
 ; (handshake) se engancha en @bus cuando exista.
 ; ------------------------------------------------------------
 ; comun: parsea [nombre][,dispositivo][,secundaria] en KFNLEN/KFA/KSA
-BPARSE: lda #$01
-        sta KFA         ; dispositivo por defecto = 1 (cinta)
-        lda #$00
-        sta KSA
-        sta KFNLEN      ; sin nombre
+BPARSE: jsr BDEFS       ; dispositivo 1, secundaria 0, sin nombre (A=0)
         sta KLA         ; LOAD/SAVE usan fichero logico 0
         jsr CHRGOT      ; ¿hay argumentos?
         beq @fin
@@ -2250,12 +2241,9 @@ BLOAD:  lda #$00
 @vok:   lda KSTATUS
         and #$10            ; bit4 = discrepancia
         bne @verr
-        bit KMSGFL
-        bpl @vr             ; en programa: sin mensaje
-        lda #<KVOK
+        lda #<KVOK          ; modo directo: "OK" (en programa, nada)
         ldy #>KVOK
-        jmp STROUT          ; modo directo: "OK"
-@vr:    rts
+        jmp KMSG
 @verr:  jsr KCLRCHN
         jsr CRDO
         jsr OUTQST          ; "?"
@@ -2285,9 +2273,12 @@ BSAVE:  jsr BPARSE      ; (con KDIRMSG: mensajes segun modo directo/programa)
 ; son su direccion de carga: si SA=0 se relocaliza a X/Y, si SA<>0 se usa
 ; la del fichero. Devuelve X/Y = fin+1; C=1 y A=codigo si error.
 ; ------------------------------------------------------------
-KLOAD:  sta KVERCK
-        stx KLDPTR
-        sty KLDPTR+1
+KLOAD:  sta KVERCK      ; [BW] destino de ILOAD ($F4A5, entrada documentada):
+                        ; A = 0 LOAD / 1 VERIFY, direccion en $C3/$C4
+KLOADB: lda $C3         ; ($F4A7: igual, sin tocar $93; SYS62631 tras POKE147,0)
+        sta KLDPTR
+        lda $C4
+        sta KLDPTR+1
         lda KFA
         cmp #$04
         bcs @ser
@@ -2358,10 +2349,6 @@ KLOAD:  sta KVERCK
         bne @nc
         inc KLDPTR+1
 @nc:    lda KSTATUS
-        jmp :+          ; [BW] salta la entrada fija $F13E
-FIJA $F13E
-        jmp KGETIN      ; [BW] entrada documentada $F13E
-:
         and #$40            ; EOI -> el byte ya almacenado era el ultimo
         beq @rd
 @eof:   jsr KUNTLK
@@ -2370,21 +2357,16 @@ FIJA $F13E
         clc
         rts
 KERA02: .byte "SYNTAX",0
-FIJA $F157
-        jmp KCHRIN      ; [BW] entrada documentada $F157
 
 ; ------------------------------------------------------------
 ; SAVE ($FFD8): A = indice ZP del puntero de inicio; X/Y = fin+1.
 ; Guarda memoria [inicio..fin) al dispositivo serie como fichero PRG.
 ; ------------------------------------------------------------
-KSAVE:  stx KLDPTR          ; fin+1
-        sty KLDPTR+1
-        tax                 ; X = indice ZP del puntero de inicio
-        lda $00,X
-        sta KSAVPTR
-        lda $01,X
-        sta KSAVPTR+1
-        lda KFA
+MSRCH:  .byte " FOR ",0     ; [BW] "SEARCHING" + " FOR " + nombre (aqui por espacio)
+; [BW] destino de ISAVE ($F5ED, entrada documentada), como en el C64: el
+; inicio ya esta en $C1/$C2 y el fin+1 en $AE/$AF (los pone SAVE, $FFD8, o
+; el programa: POKE193.../SYS62957)
+KSAVE:  lda KFA
         cmp #$04
         bcs @ser
         cmp #$01
@@ -2394,6 +2376,8 @@ KSAVE:  stx KLDPTR          ; fin+1
 @e8:    lda #$08            ; [BW] error 8: MISSING FILE NAME
 @err:   jmp KERRX           ; [BW] error de E/S: CLRCHN y C=1, como el C64
 @tape:  jmp tape_save       ; KSAVPTR=inicio, KLDPTR=fin+1, nombre via SETNAM
+FIJA $F13E
+        jmp KGETIN      ; [BW] entrada documentada $F13E
 @ser:   lda KFNLEN          ; [BW] serial SAVE needs a name
         beq @e8
         lda #$00
@@ -2404,6 +2388,10 @@ KSAVE:  stx KLDPTR          ; fin+1
         lda KSTATUS
         and #$80            ; ¿dispositivo no presente?
         beq @datch
+        jmp :+          ; [BW] salta la entrada fija $F157
+FIJA $F157
+        jmp KCHRIN      ; [BW] entrada documentada $F157
+:
         lda #$05            ; error 5: DEVICE NOT PRESENT
         bne @err
 @datch: jsr KSAVMSG         ; "SAVING <nombre>" solo si la unidad existe, como el C64
@@ -2431,10 +2419,6 @@ KSAVE:  stx KLDPTR          ; fin+1
         inc KSAVPTR+1
         jmp @sv
 @svend: jsr KUNLSN          ; flush del ultimo byte con EOI + UNLISTEN
-        jmp :+          ; [BW] salta la entrada fija $F1CA
-FIJA $F1CA
-        jmp KCHROUT      ; [BW] entrada documentada $F1CA
-:
         ; cerrar el canal: LISTEN + SECOND ($E1) + UNLISTEN
         lda KFA
         jsr KLISTN
@@ -2451,40 +2435,70 @@ FIJA $F1CA
 ; texto observable reimplementado desde especificacion publica.
 ; ------------------------------------------------------------
 KSRCHMSG:                   ; "SEARCHING FOR <nombre>" (o "SEARCHING")
-        bit KMSGFL
-        bpl @rts
         lda #<MSRCH0
         ldy #>MSRCH0
-        jsr STROUT
+        jsr KMSG
         lda KFNLEN
-        beq @rts
+        beq KMSGR
         lda #<MSRCH
         ldy #>MSRCH
-        jsr STROUT
-        jmp KPRNAM
-@rts:   rts
+        bne KMSGN           ; (siempre: Y <> 0)
 KLDGMSG:                    ; "LOADING" / "VERIFYING"
-        bit KMSGFL
-        bpl @rts2
-        lda KVERCK
-        bne @ver
         lda #<MLOAD
         ldy #>MLOAD
-        jmp STROUT
-@ver:   lda #<MVERIF
+        ldx KVERCK
+        beq KMSG
+        lda #<MVERIF
         ldy #>MVERIF
-        jmp STROUT
-@rts2:  rts
-FIJA $F20E
-        jmp KCHKIN      ; [BW] entrada documentada $F20E
+        bne KMSG            ; (siempre)
 KSAVMSG:                    ; "SAVING <nombre>"
-        bit KMSGFL
-        bpl @rts3
         lda #<MSAVE
         ldy #>MSAVE
+; [BW] LOAD ($FFD5): X/Y (direccion si SA=0) a $C3/$C4, como el C64, y
+; por el vector ILOAD ($0330) con A = LOAD/VERIFY. SAVE ($FFD8): A = indice
+; en pagina cero del puntero de inicio, X/Y = fin+1; deja inicio en $C1/$C2
+; y fin+1 en $AE/$AF y sigue por ISAVE ($0332). Asi un programa o una cuña
+; en los vectores ve los mismos datos que en el C64.
+KLOADP: stx $C3
+        jmp :+          ; [BW] salta la entrada fija $F1CA
+FIJA $F1CA
+        jmp KCHROUT      ; [BW] entrada documentada $F1CA
+:
+        sty $C4
+        jmp ($0330)
+KSAVEP: stx KLDPTR          ; fin+1
+        sty KLDPTR+1
+        tax                 ; X = indice ZP del puntero de inicio
+        lda $00,X
+        sta KSAVPTR
+        lda $01,X
+        sta KSAVPTR+1
+        jmp ($0332)
+; [BW] "I/O ERROR #n" (A = n) en la pantalla (KERRX ya hizo CLRCHN)
+KIOMS:  pha
+        ldy #$00
+@l:     lda MIOERR,Y
+        jsr KCHROUT
+        iny
+        cpy #MIOEND-MIOERR
+        bne @l
+        pla
+        ora #$30
+        jmp KCHROUT
+MIOERR: .byte $0D,"I/O ERROR #"
+MIOEND:
+; [BW] KMSGN / KMSG: imprimen el texto A/Y (KMSGN, seguido del nombre de
+; fichero) solo si los mensajes de control estan activos (bit 7 de $9D).
+KMSGN:  bit KMSGFL
+        bpl KMSGR
         jsr STROUT
         jmp KPRNAM
-@rts3:  rts
+FIJA $F20E
+        jmp KCHKIN      ; [BW] entrada documentada $F20E
+KMSG:   bit KMSGFL
+        bpl KMSGR
+        jmp STROUT
+KMSGR:  rts
 KPRNAM:                     ; imprime KFNLEN bytes del nombre desde KFNADR
         ldy #$00
 @l:     cpy KFNLEN
@@ -2510,18 +2524,13 @@ KIOERR: tax             ; [BW] error 0 = stopped by RUN/STOP: BREAK
         jsr CRDO        ; CRLF
         jsr OUTQST      ; "?"
         pla
-        sec
-        sbc #$01        ; codigo 1..9 -> indice 0..8
-        asl             ; *2 (tabla de punteros)
+        asl             ; codigo 1..9 -> X = 34 + 2*codigo: KIOMSG tras KERRTAB
+        adc #34         ; (C=0 tras ASL de 1..9)
         tax
-        jmp :+          ; [BW] salta la entrada fija $F250
+        jsr KERRMSG     ; imprimir el mensaje (sin " ERROR")
+        jmp TYPERR      ; " ERROR" + numero de linea + READY
 FIJA $F250
         jmp KCHKOUT      ; [BW] entrada documentada $F250
-:
-        lda KIOMSG,X
-        ldy KIOMSG+1,X
-        jsr STROUT      ; imprimir el mensaje (sin " ERROR")
-        jmp TYPERR      ; " ERROR" + numero de linea + READY
 KIOM2:  .byte "FILE OPEN",0
 
 
@@ -2550,10 +2559,6 @@ KSYS:   jsr FRMNUM      ; evaluar la expresion tras SYS
         lda SPREG
         pha
         lda SAREG
-        jmp :+          ; [BW] salta la entrada fija $F291
-FIJA $F291
-        jmp KCLOSE      ; [BW] entrada documentada $F291
-:
         plp             ; P de 783 justo antes de saltar
         jmp (POKER)
 
@@ -2568,6 +2573,8 @@ FIJA $F291
 KERRMSG:lda KERRTAB,X
         ldy KERRTAB+1,X
         jmp STROUT      ; imprime el mensaje y RTS
+FIJA $F291
+        jmp KCLOSE      ; [BW] entrada documentada $F291
 KERA10: .byte "OVERFLOW",0
 KERA24: .byte "TYPE MISMATCH",0
 KERA28: .byte "FILE DATA",0
@@ -2702,11 +2709,9 @@ tape_load:
         lda $01
         and #$10
         beq tl_playok       ; bit4=0 -> PLAY ya pulsado, no esperar
-        bit KMSGFL
-        bpl tl_waitp        ; mensajes off (cargador) -> esperar en silencio
-        lda #<MPLAY
+        lda #<MPLAY         ; (mensajes off, un cargador: esperar en silencio)
         ldy #>MPLAY
-        jsr STROUT
+        jsr KMSG
 tl_waitp:
         jsr KSTOPRAW        ; [BW] RUN/STOP: give up, C=1 A=0 (PRG: error 0
         beq tl_wstop        ; = routine terminated by the STOP key)
@@ -2728,6 +2733,13 @@ tl_playok:
         lda #%00010001      ; timer B continuo + force load + start
         sta $DC0F
         lda #$01
+        sta $DC0D           ; deshabilitar IRQ timer A
+        lda #$90
+        sta $DC0D           ; habilitar FLAG
+        lda #$FF
+        sta last_lo
+        sta last_hi
+        lda #$00
         jmp :+          ; [BW] salta las entradas fijas $F32F-$F34C
 FIJA $F32F
 ; CLALL ($FFE7; entrada documentada $F32F, destino de $032C): cerrar todos
@@ -2741,13 +2753,6 @@ MFOUND: .byte $0D,"FOUND ",0
 FIJA $F34A
         jmp KOPEN       ; [BW] entrada documentada $F34A
 :
-        sta $DC0D           ; deshabilitar IRQ timer A
-        lda #$90
-        sta $DC0D           ; habilitar FLAG
-        lda #$FF
-        sta last_lo
-        sta last_hi
-        lda #$00
         sta primed
         sta phase
         sta state
@@ -2911,10 +2916,6 @@ skip_block:
 
 read_block:
         lda dest
-        jmp :+          ; [BW] salta la entrada fija $F4A5
-FIJA $F4A5
-        jmp KLOAD      ; [BW] entrada documentada $F4A5
-:
         sta dbase
         lda dest+1
         sta dbase+1
@@ -2923,6 +2924,15 @@ FIJA $F4A5
         sta expchkok        ; reset de la captura del checksum esperado
         ; copia 1: almacenar
         lda #$01
+        jmp :+          ; [BW] salta la entrada fija $F4A5-$F4A9
+FIJA $F4A5
+; [BW] $F4A5 (destino de ILOAD, documentado): A = LOAD/VERIFY a $93 y la
+; direccion en $C3/$C4; $F4A7 (62631) igual sin tocar $93 (POKE147,0:
+; SYS57812"NOMBRE",8,1:SYS62631 carga desde BASIC). Sigue en KLOADB.
+        sta KVERCK
+FIJA $F4A7
+        jmp KLOADB
+:
         sta tstore
         jsr do_copy
         cmp #$01
@@ -3082,14 +3092,19 @@ resetblk:
 calc_thresh:
         lda Sest+1
         lsr a
-        jmp :+          ; [BW] salta la entrada fija $F5ED
-FIJA $F5ED
-        jmp KSAVE      ; [BW] entrada documentada $F5ED
-:
         sta qd+1
         lda Sest
         ror a
         sta qd              ; qd = Sest/2
+        jmp :+          ; [BW] salta la entrada fija $F5EA-$F5EF
+FIJA $F5EA
+; [BW] $F5EA (62954): SAVE por el vector ISAVE con los punteros ya puestos
+; (POKE193/194 inicio, 174/175 fin+1); $F5ED (62957, destino de ISAVE,
+; documentado): KSAVE.
+        jmp ($0332)
+FIJA $F5ED
+        jmp KSAVE
+:
         lda qd+1
         sta cur_hi
         lda qd
@@ -3208,12 +3223,14 @@ ws_wait:
         and #$03
         sta wqt             ; publicar despues de escribir el pulso
         jmp ws_wait
-FIJA $F6ED
-        jmp KSTOP      ; [BW] entrada documentada $F6ED
 ws_fin:
         lda #$02
         sta $DC0D           ; deshabilitar IRQ de Timer B
 t_cinv: lda tsav
+        jmp :+          ; [BW] salta la entrada fija $F6ED
+FIJA $F6ED
+        jmp KSTOP      ; [BW] entrada documentada $F6ED
+:
         sta $0314           ; restaurar CINV
         lda tsav+1
         sta $0315
@@ -3852,11 +3869,9 @@ tape_save:
         lda $01
         and #$10
         beq ts_playok       ; bit4=0 -> tecla ya pulsada
-        bit KMSGFL
-        bpl ts_waitp        ; mensajes off (cargador) -> esperar en silencio
-        lda #<MRECORD
+        lda #<MRECORD       ; (mensajes off, un cargador: esperar en silencio)
         ldy #>MRECORD
-        jsr STROUT
+        jsr KMSG
 ts_waitp:
         lda $01
         and #$10
@@ -3949,8 +3964,6 @@ ts_blk: sta wlcnt
 
 
 ; [BW] constante de BASIC (5 bytes, solo por su direccion), en hueco libre
-NZ0999 = *
-        .byte 155,62,188,31,253
 ; [BW] tabla de BASIC (41 bytes, solo por su direccion; MRCHR lee desde
 ; SINCON+30): coeficientes del polinomio de SIN, sin cambiar el orden
 ; [BW] tabla de BASIC (21 bytes, solo por su direccion): polinomio de LOG
@@ -3988,6 +4001,23 @@ KCHRSER:txa
         clc
         rts
 
+; X = indice 0-63 -> A = PETSCII segun modificadores (preserva Y).
+; Prioridad: CTRL > C= > SHIFT > normal.
+KXLATE:
+        lda KCTRL
+        bne @ct
+        lda KCBM
+        bne @cb
+        lda KSHIFT
+        bne @sh
+        lda KEYTAB,X
+        rts
+@ct:    lda KEYTABT,X
+        rts
+@cb:    lda KEYTABC,X
+        rts
+@sh:    lda KEYTABS,X
+        rts
 .org $FCE2
 
 ; ------------------------------------------------------------
@@ -4015,6 +4045,10 @@ KRESET: sei
 
 ; (tablas en el hueco libre de esta isla)
 KBITS:  .byte $01,$02,$04,$08,$10,$20,$40,$80
+
+; [BW] constante de BASIC (5 bytes, solo por su direccion), en hueco libre
+NZ0999 = *
+        .byte 155,62,188,31,253
 
 .org $FD15
 
@@ -4195,11 +4229,12 @@ KERRTAB:
         .word KERA00,KERA02,KERA04,KERA06,KERA08,KERA10,KERA12
         .word KERA14,KERA16,KERA18,KERA20,KERA22,KERA24,KERA26
         .word KERA28,KERA30,KERA32,KERA34
+; [BW] KIOMSG sigue a KERRTAB: KIOERR usa KERRMSG con X = 34 + 2*codigo
+KIOMSG: .word KIOM1,KIOM2,KIOM3,KIOM4,KIOM5
+        .word KIOM6,KIOM7,KIOM8,KIOM9
 KERA04: .byte "RETURN WITHOUT GOSUB",0
 KERA30: .byte "FORMULA TOO COMPLEX",0
 KIOM5:  .byte "DEVICE NOT PRESENT",0
-KIOMSG: .word KIOM1,KIOM2,KIOM3,KIOM4,KIOM5
-        .word KIOM6,KIOM7,KIOM8,KIOM9
 KIOM8:  .byte "MISSING FILE NAME",0
 
 .org $FDDA
@@ -4266,8 +4301,8 @@ wphi:   .byte >WS,>WM,>WL
         jmp ($0322)     ; $FFCC CLRCHN (ICLRCH)
         jmp ($0324)     ; $FFCF CHRIN  (IBASIN)
         jmp ($0326)     ; $FFD2 CHROUT (IBSOUT)
-        jmp ($0330)     ; $FFD5 LOAD   (ILOAD)
-        jmp ($0332)     ; $FFD8 SAVE   (ISAVE)
+        jmp KLOADP      ; $FFD5 LOAD   (X/Y -> $C3/$C4, por ILOAD)
+        jmp KSAVEP      ; $FFD8 SAVE   (punteros, por ISAVE)
         jmp KSETTIM     ; $FFDB SETTIM
         jmp KRDTIM      ; $FFDE RDTIM
         jmp ($0328)     ; $FFE1 STOP  (ISTOP)
