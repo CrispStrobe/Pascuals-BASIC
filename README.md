@@ -57,10 +57,18 @@ an opaque peripheral):
   `$F32F` and falls into CLRCHN at `$F333`). IERROR gets the C64 error
   number in X (11 = SYNTAX ...), so `LDX #11: JMP ($0300)` works.
   Commonly called BASIC routines answer at their documented addresses as
-  jumps: STROUT `$AB1E`, FRMNUM `$AD8A`, CHKCOM `$AEFD`, GIVAYF, AYINT,
-  GETBYT `$B79E`, GETADR `$B7F7`, FSUB/FADD/FMULT/FDIV, CONUPK `$BA8C`,
-  MOVFM/MOVMF/MOVFA/MOVAF, FCOMP, QINT `$BC9B`, INT `$BCCC`, LINPRT
-  `$BDCD` and FOUT `$BDDD` (docs/CONFORMANCE.md)
+  jumps: ERROR `$A437`, READY `$A474`, LINKPRG `$A533`, CRDO `$AAD7`,
+  STROUT `$AB1E`, FRMNUM `$AD8A`, FRMEVL `$AD9E`, CHKCLS/CHKOPN/CHKCOM
+  `$AEF7-$AEFD`, SYNTAX ERROR `$AF08`, PTRGET `$B08B`, ILLEGAL QUANTITY
+  `$B248`, GIVAYF, AYINT, GETBYT `$B79B/$B79E`, GETADR `$B7F7`,
+  FSUB/FADD/FMULT/FDIV, CONUPK, MOVFM/MOVMF/MOVFA/MOVAF, FCOMP, QINT, INT,
+  FIN `$BCF3`, LINPRT `$BDCD`, FOUT `$BDDD`, RND `$E097`, COS/SIN `$E264/
+  $E26B`, TAN `$E2B4`, ATN `$E30E`; and the KERNAL internals programs SYS
+  into: `$E1D4` (`SYS57812"NAME",8,1`), `$E50C/$E510` (cursor), `$F4A7`
+  and `$F5EA` (LOAD/SAVE with the parameters already set). LOAD and SAVE
+  pass their parameters through `$C3/$C4` and `$C1/$C2`, `$AE/$AF` as on
+  the C64, and an I/O error prints `I/O ERROR #n` when SETMSG bit 6 is set
+  (docs/CONFORMANCE.md)
 - Every KERNAL jump-table entry (`$FF81-$FFF3`) is implemented, none is a
   stub (SETMSG, MEMTOP, MEMBOT, SCREEN, PLOT, IOBASE, SETTIM, RDTIM,
   SETTMO included). Not implemented: RS-232 (device 2)
