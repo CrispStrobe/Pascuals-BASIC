@@ -152,3 +152,25 @@ Changes in this fork
     default targets, the start vectors, IERROR numbering, the channels
     after an I/O error, VERIFY and the routines above.
     (src/kernal.s, src/translate.py, tests/conformance/)
+  * Round 2 of the documented entry points (tests/conformance/, chosen by
+    what the asm6502 and c64-basic corpora actually SYS/JSR/JMP into):
+    - BASIC: ERROR $A437, READY $A474, LINKPRG $A533, NEWSTT $A7AE, CRDO
+      $AAD7, FRMEVL $AD9E, CHKCLS/CHKOPN $AEF7/$AEFA, SNERR $AF08, PTRGET
+      $B08B, FCERR $B248, $B79B, FIN $BCF3, RND $E097, COS $E264, SIN
+      $E26B, TAN $E2B4, ATN $E30E.
+    - KERNAL: $E1D4 (LOAD/SAVE parameters from the BASIC text), $E50C/
+      $E510 (cursor), $F4A7 (LOAD without storing A), $F5EA (SAVE through
+      ISAVE with the pointers set). LOAD keeps X/Y in $C3/$C4 and SAVE its
+      pointers in $C1/$C2 and $AE/$AF before the ILOAD/ISAVE vectors, as on
+      the C64, so wedges on $0330/$0332 and the SYS idioms work.
+    - I/O errors print "I/O ERROR #n" when SETMSG bit 6 is set.
+    - RND matches the C64: INIT copies the whole 5-byte seed and the RND
+      constants are 5 bytes (RND(1) after power-on is .185564016).
+    Room: ERRTAB's two-letter codes no longer assembled (the long messages
+    come from the KERNAL); INIT takes the top of memory from MEMTOP instead
+    of testing the RAM; KERNAL compaction (control-message helpers, LOAD/
+    SAVE/VERIFY message code, the editor's line copy and blank strip, the
+    keyboard modifier decode, I/O message lookup through KERRMSG, the tape
+    SAVE block setup, BASIC OPEN/LOAD/SAVE defaults); small routines and
+    BASIC constants moved into fixed-address pads. Tape-write timing kept
+    (test_cinta). (src/kernal.s, src/translate.py, tests/conformance/)

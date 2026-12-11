@@ -2428,6 +2428,39 @@ FIJA $F157
         clc
         rts
 
+; [BW] LOAD ($FFD5): X/Y (direccion si SA=0) a $C3/$C4, como el C64, y
+; por el vector ILOAD ($0330) con A = LOAD/VERIFY. SAVE ($FFD8): A = indice
+; en pagina cero del puntero de inicio, X/Y = fin+1; deja inicio en $C1/$C2
+; y fin+1 en $AE/$AF y sigue por ISAVE ($0332). Asi un programa o un enganche
+; en los vectores ve los mismos datos que en el C64.
+KLOADP: stx $C3
+        sty $C4
+        jmp ($0330)
+KSAVEP: stx KLDPTR          ; fin+1
+        sty KLDPTR+1
+        tax                 ; X = indice ZP del puntero de inicio
+        lda $00,X
+        sta KSAVPTR
+        lda $01,X
+        sta KSAVPTR+1
+        jmp ($0332)
+; [BW] "I/O ERROR #n" (A = n) en la pantalla (KERRX ya hizo CLRCHN)
+KIOMS:  pha
+        ldy #$00
+@l:     lda MIOERR,Y
+        jsr KCHROUT
+        iny
+        cpy #MIOEND-MIOERR
+        bne @l
+        pla
+        jmp :+          ; [BW] salta la entrada fija $F1CA
+FIJA $F1CA
+        jmp KCHROUT      ; [BW] entrada documentada $F1CA
+:
+        ora #$30
+        jmp KCHROUT
+MIOERR: .byte $0D,"I/O ERROR #"
+MIOEND:
 ; ------------------------------------------------------------
 ; Mensajes de control de LOAD/SAVE (estilo Commodore). Solo se imprimen
 ; si el bit7 de KMSGFL ($9D) esta activo (modo directo lo activa; un
@@ -2454,39 +2487,6 @@ KLDGMSG:                    ; "LOADING" / "VERIFYING"
 KSAVMSG:                    ; "SAVING <nombre>"
         lda #<MSAVE
         ldy #>MSAVE
-; [BW] LOAD ($FFD5): X/Y (direccion si SA=0) a $C3/$C4, como el C64, y
-; por el vector ILOAD ($0330) con A = LOAD/VERIFY. SAVE ($FFD8): A = indice
-; en pagina cero del puntero de inicio, X/Y = fin+1; deja inicio en $C1/$C2
-; y fin+1 en $AE/$AF y sigue por ISAVE ($0332). Asi un programa o una cuña
-; en los vectores ve los mismos datos que en el C64.
-KLOADP: stx $C3
-        jmp :+          ; [BW] salta la entrada fija $F1CA
-FIJA $F1CA
-        jmp KCHROUT      ; [BW] entrada documentada $F1CA
-:
-        sty $C4
-        jmp ($0330)
-KSAVEP: stx KLDPTR          ; fin+1
-        sty KLDPTR+1
-        tax                 ; X = indice ZP del puntero de inicio
-        lda $00,X
-        sta KSAVPTR
-        lda $01,X
-        sta KSAVPTR+1
-        jmp ($0332)
-; [BW] "I/O ERROR #n" (A = n) en la pantalla (KERRX ya hizo CLRCHN)
-KIOMS:  pha
-        ldy #$00
-@l:     lda MIOERR,Y
-        jsr KCHROUT
-        iny
-        cpy #MIOEND-MIOERR
-        bne @l
-        pla
-        ora #$30
-        jmp KCHROUT
-MIOERR: .byte $0D,"I/O ERROR #"
-MIOEND:
 ; [BW] KMSGN / KMSG: imprimen el texto A/Y (KMSGN, seguido del nombre de
 ; fichero) solo si los mensajes de control estan activos (bit 7 de $9D).
 KMSGN:  bit KMSGFL
@@ -3963,7 +3963,6 @@ ts_blk: sta wlcnt
 
 
 
-; [BW] constante de BASIC (5 bytes, solo por su direccion), en hueco libre
 ; [BW] tabla de BASIC (41 bytes, solo por su direccion; MRCHR lee desde
 ; SINCON+30): coeficientes del polinomio de SIN, sin cambiar el orden
 ; [BW] tabla de BASIC (21 bytes, solo por su direccion): polinomio de LOG

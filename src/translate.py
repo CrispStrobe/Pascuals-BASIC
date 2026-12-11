@@ -829,9 +829,10 @@ if C64:
 # [BW] LINPRT ($BDCD) y FOUT ($BDDD) caen dentro de la tabla de potencias
 # de diez (FOUTBL) de esta ROM. Tras el RTS de FPWRRT, antes de la tabla, van
 # los dos JMP en sus direcciones y, en el hueco, datos que solo se usan por
-# su direccion: las constantes de RND (RMULZC/RADDZC). RADDZC se lee como
-# numero de 5 bytes y su quinto byte era el primero de RND (JSR = 32): se
-# copia ese 32 detras.
+# su direccion: las constantes de RND (RMULZC/RADDZC). En el fuente son de
+# 4 bytes y FMULT/FADD leen 5: el quinto salia del byte siguiente (104 y el
+# JSR de RND, 32). [BW] Con el quinto byte a 0, como en el C64, RND(1) da la
+# misma serie que el C64 (.185564016 tras el arranque).
 if C64:
     _rep('TRYAGN:\tDT "?REDO FROM START" \n\tACRLF\t\n\t.byte 0 \n',
          ";[BW] TRYAGN: texto movido al final de la continuacion en $E000\n")
@@ -847,8 +848,8 @@ if C64:
          "SQRHLF:\t.byte 128,53,4,243,52\t;[BW] SQR(0.5) (desde la isla de $E1C0, por espacio)\n"
          "SQRTWO:\t.byte 129,53,4,243,52\t;[BW] SQR(2.0)\n"
          "\tBFIX\t$BDCD, LINPRT, 0\t;[BW] punto de entrada documentado\n"
-         "RMULZC:\t.byte 152,53,68,122\t;[BW] (aqui por espacio)\n"
-         "RADDZC:\t.byte 104,40,177,70,32\t;[BW] 32: quinto byte, como antes\n"
+         "RMULZC:\t.byte 152,53,68,122,0\t;[BW] (aqui por espacio)\n"
+         "RADDZC:\t.byte 104,40,177,70,0\t;[BW] 5 bytes con el ultimo a 0\n"
          "\tBFIX\t$BDDD, FOUT, 0\t;[BW] punto de entrada documentado\n")
 
 # [BW] Sitio en el tramo $A000 (ronda 2):
@@ -868,6 +869,12 @@ if C64:
               "\tJSR\t65433\t;MEMTOP ($FF99): X/Y = $0283/$0284\n"
               "\tTXA\t\n"
               + result[_j:])
+
+# [BW] RND como en el C64: INIT copia la semilla entera (5 bytes, RNDX a
+# RNDX+4; el fuente copiaba 4 y RNDX+4 quedaba a 0) y las constantes de RND
+# son de 5 bytes (abajo). RND(1) tras el arranque da .185564016, como el C64.
+if C64:
+    _rep("\tLDXI\tRNDX+4-CHRGET\t\n", "\tLDXI\tRNDX+5-CHRGET\t;[BW] semilla de 5 bytes\n")
 
 # [BW] FCERR delante de BSERR (mismo codigo, orden cambiado: cada entrada
 # carga su numero de error y salta a ERRGO3; el SKIP2 salta la otra carga).
