@@ -3880,8 +3880,10 @@ ts_playok:
         ; guardar el inicio (el bloque de cabecera machaca wptr=KSAVPTR)
         lda KSAVPTR
         sta tsstart
+        sta TBUF+1          ; inicio (cabecera)
         lda KSAVPTR+1
         sta tsstart+1
+        sta TBUF+2
         ; construir la cabecera de 192 bytes en el bufer de cinta (828):
         ; tipo, inicio, fin+1, nombre de 16 y relleno con espacios
         lda KSA
@@ -3889,10 +3891,6 @@ ts_playok:
         asl a
         ora #$01
         sta TBUF            ; tipo: 1 = reubicable (SA par), 3 = absoluto (SA impar)
-        lda tsstart
-        sta TBUF+1          ; inicio
-        lda tsstart+1
-        sta TBUF+2
         lda KLDPTR
         sta TBUF+3          ; fin+1
         lda KLDPTR+1
@@ -3915,17 +3913,9 @@ ts_put: sta TBUFN,Y
         sta wend
         lda #>(TBUF+192)
         sta wend+1
-        lda #$00
-        sta wpad0
         lda #<$6A00
-        sta wlcnt
-        lda #>$6A00
-        sta wlcnt+1
-        lda #79
-        sta wleader2
-        lda #$00
-        sta wleader2+1
-        jsr tape_wblock
+        ldx #>$6A00
+        jsr ts_blk
         ; pausa de ~0,33 s entre cabecera y datos (linea quieta, motor en marcha)
         ldy #$00
         ldx #$00
@@ -3942,17 +3932,9 @@ ts_pau: dex
         sta wend            ; fin+1
         lda KLDPTR+1
         sta wend+1
-        lda #$00
-        sta wpad0
         lda #<$1500
-        sta wlcnt
-        lda #>$1500
-        sta wlcnt+1
-        lda #79
-        sta wleader2
-        lda #$00
-        sta wleader2+1
-        jsr tape_wblock
+        ldx #>$1500
+        jsr ts_blk
         ; motor off + rehabilitar el jiffy (timer A)
         jsr tm_off          ; motor off (bit5=1)
         lda #$81
@@ -3960,6 +3942,16 @@ ts_pau: dex
         jsr tp_show
         clc
         rts
+; [BW] un bloque (sus dos copias): guia de la copia 1 en A (bajo) / X (alto),
+; 79 pulsos de guia en la copia 2 y sin relleno. Cabecera y datos.
+ts_blk: sta wlcnt
+        stx wlcnt+1
+        lda #$00
+        sta wpad0
+        sta wleader2+1
+        lda #79
+        sta wleader2
+        jmp tape_wblock
 
 
 
